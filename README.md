@@ -1,0 +1,57 @@
+# Riftburn
+
+An original single-player arena FPS for a right Quest Touch controller. Three.js (Meta's super-three distribution) renders the scene. The Meta Immersive Web SDK's @iwsdk/xr-input package reads the controller profile and gamepad through WebXR. This is a browser game, not a native APK. No AI service or API key is required.
+
+![Riftburn arena with enemies, health kits and physics-enabled vases](arena.png)
+
+## First run
+
+Install Node.js 24 with npm, then run these commands from the project directory.
+
+```sh
+npm ci
+npm run build
+```
+
+The game models and textures are included. Blender is only needed to edit or regenerate them.
+
+## Play
+
+- Run Desktop.cmd to open the built game locally. Click Play Desktop. Use WASD, mouse look and hold left click to fire. Shift + A/D tests smooth turning. Esc returns to the menu.
+- Run Quest.cmd on a trusted private network. It serves the built dist folder over HTTPS on all interfaces. Open the printed Network URL in Quest Browser on the same Wi-Fi. Stop the server with Ctrl+C when finished. The development certificate is self-signed and the headset may reject it.
+- Alternatively use a developer-enabled Quest with USB debugging authorized and Android platform tools installed. Start the desktop server, run `adb reverse tcp:4173 tcp:4173` and open http://localhost:4173 on Quest. Match the port to the printed address if it differs. A trusted HTTPS static host serving dist at the domain root also works.
+
+Select Enter VR, then release and pull the right trigger. Push the right stick forward/back to move along your horizontal gaze direction, or sideways to strafe. Hold right grip to turn smoothly with horizontal stick input while retaining forward/back movement. Aim with the right controller. Hold the trigger for continuous fire with unlimited rounds. Release and pull again after a win or loss to restart. There is no teleportation. Start centered in a clear play area and stop if smooth motion causes discomfort.
+
+The HUD counts down five seconds before each wave. You can move during the countdown. Clear 3 waves of 3, 5 and 7 enemies. Each wave starts at least 9 meters from you. Imps take two shots and Wardens take five. Each new wave restores up to 25 health. Walk within 1.15 meters of either green kit for up to 40 HP. Each kit is single-use per run and stays available at full health. After a win or loss, you can keep exploring. Pull the trigger again or click on desktop to restart.
+
+Tap **A** on the right controller or **Space** on desktop to jump. Release before jumping again. The cyan dot shows the current line of fire. Bolts travel at 24 meters per second and stop at cover, so aim slightly ahead of a moving target.
+
+The sun casts shadows through a single 1024 px shadow map refreshed at most 24 times per second in VR. The portal and weapon use two unshadowed point lights. In VR, a soft light downrange replaces the desktop muzzle burst and the projectile fades in away from the headset. The wall and column halos use one instanced draw instead of a full-screen bloom pass.
+
+## Havok physics
+
+Shoot the turquoise vases after the wave countdown. A high or off-center hit makes them spin. Enemy fireballs can also knock them aside. Walking into a vase pushes it. All six reset when you restart a run.
+
+The Meta IWSDK PhysicsSystem runs Havok in a dedicated worker at 60 Hz with interpolation. The existing Three.js loop updates a small Elics world. The physics-only import in physics.js uses the file layout of the pinned @iwsdk/core 1.2.0 package. Check that path and run the worker tests when upgrading. The production build includes the worker and the WebAssembly binary.
+
+Havok simulates six dynamic convex hulls against simple static boxes for the floor, walls, portal and columns, and a kinematic capsule that follows the player. The existing movement, jump, enemy steering and swept projectile tests remain in game code. Hits send impulses and spin to Havok. Shooting a vase does not destroy it.
+
+## Develop
+
+Run `npm ci` after cloning or when the lockfile changes.
+
+- `npm run dev` starts Vite with live updates.
+- `npm run build` refreshes dist after changes. Both launchers use dist.
+- `npm test` checks the built game, controls and rounds in headless Chrome. It exercises player and enemy shots against the real worker, including landing and reset. It refreshes menu.png, shooting.png and arena.png.
+- `npm run quest` runs the headset preview.
+
+The six source files in art were generated with Blender 5.3. To regenerate, run `blender -b --factory-startup --python-exit-code 1 -P art/build.py` from the project folder. This replaces the .blend files, assets/*.glb and cover.json. Preserve manual edits before regenerating. To use manual edits directly, export glTF Binary with +Y up to the corresponding GLB and rebuild. The pistol points along Blender +Y. Enemy faces point toward -Y. Keep cover.json in sync with column centers in Three.js X/Z coordinates.
+
+## Surface maps
+
+The Blender build calls art/surfaces.py to regenerate all 13 PNG pairs in art/textures. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling. The two main arena panels use 512 px maps and the other surfaces use 256 px maps. The glowing accents retain their emission materials.
+
+To change an individual map, edit its PNG, reload the image in Blender and export the corresponding GLB with UVs, normals, tangents and materials enabled. Export both enemy files after editing a shared Demon texture. Run the production build again. All game textures are embedded in the GLBs.
+
+Headset performance, tracking and comfort still need on-device verification.

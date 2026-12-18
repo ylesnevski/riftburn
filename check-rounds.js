@@ -1,0 +1,118 @@
+// Append state checks only to the in-memory test server, never the shipped game.
+import {createServer} from 'vite'
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+
+async function exerciseRounds(){
+  const check=(condition,message)=>{if(!condition)throw Error(message)}
+  function tick(){update(.04,1)}
+  function begin(w){
+    check(wave===w&&label.includes('STARTS IN 5s')&&!enemies.length,'countdown '+w)
+    waveAt=performance.now()+2200
+    tick()
+    check(label.includes('STARTS IN 3s')&&!enemies.length,'early spawn')
+    waveAt=performance.now()-1
+    tick()
+    check(enemies.length===2*w+1,'enemy count '+w)
+  }
+  function walk(){
+    const before=rig.position.clone()
+    keys.add('KeyW');tick();keys.clear()
+    check(state==='over'&&rig.position.distanceTo(before)>.1,'walking after match')
+  }
+  start()
+  begin(1)
+  mouse=true;tick();mouse=false
+  const first=enemies[0]
+  check(dot.visible&&dot.position.distanceTo(first.position)<1,'dot on target')
+  check(bolts.length===1&&first.userData.hp===2,'damage before impact')
+  const distance=bolts[0].position.distanceTo(barrel)
+  check(Math.abs(distance-.96)<.01,'projectile speed')
+  for(let i=0;i<18;i++)tick()
+  check(!bolts.length&&first.userData.hp===1,'projectile damage')
+  rig.position.set(5,0,8)
+  mouse=true;tick();mouse=false
+  check(bolts.length===1&&bolts[0].remaining<2,'column in path')
+  for(let i=0;i<4;i++)tick()
+  check(bolts.length===0,'projectile passed through column')
+  keys.add('Space');tick()
+  check(rig.position.y>0&&head.y>1.65,'jump lift')
+  for(let i=0;i<24;i++)tick()
+  check(rig.position.y===0&&head.y===1.65,'land without auto-jump')
+  keys.clear();tick()
+  const k=kits[0]
+  rig.position.set(k.x,0,k.z)
+  hp=36
+  tick()
+  check(hp===76&&k.used&&!k.group.parent,'pickup removal')
+  pickups(25,26)
+  check(!k.group.parent&&hp===76,'kit reappeared')
+  clear();tick();begin(2)
+  check(!k.group.parent,'kit returned between waves')
+  clear();tick();begin(3)
+  clear();tick()
+  check(label.includes('RIFT SEALED'),'victory')
+  walk()
+  retryAt=0;mouse=true;tick();mouse=false
+  check(k.group.parent===scene&&!k.used,'kit did not reset')
+  begin(1)
+  hp=0;tick()
+  check(label.includes('YOU FELL')&&!enemies.length&&!shots.length,'defeat')
+  walk()
+  // Drive the real IWSDK worker, allowing its asynchronous exchanges to finish.
+  renderer.setAnimationLoop(null)
+  start()
+  begin(1)
+  const settle=async steps=>{
+    for(let i=0;i<steps;i++){
+      physics.step(1/60,i/60,head,height)
+      await new Promise(resolve=>setTimeout(resolve,8))
+    }
+  }
+  await settle(80)
+  const vase=physics.vases[0],home=vase.position.clone()
+  check(home.y>.49&&home.y<.56,'Havok floor contact '+home.y)
+  camera.lookAt(home.clone().add(new V(0,.15,0)))
+  mouse=true;tick();mouse=false
+  for(let i=0;i<6;i++)tick()
+  check(!bolts.length&&kills===0,'vase should absorb the bolt')
+  await settle(35)
+  check(vase.position.distanceTo(home)>.35,'bolt did not move vase')
+  check(Math.abs(vase.quaternion.w)<.97,'vase did not rotate')
+  await settle(160)
+  check(vase.position.y>.25&&vase.position.y<.6,'vase did not settle on floor')
+  start()
+  await settle(30)
+  check(vase.position.distanceTo(home)<.05,'vase reset')
+  begin(1)
+  const fireball=orb.clone()
+  fireball.position.copy(home).z-=.75
+  fireball.userData.velocity=new V(0,0,3)
+  shots.push(fireball);scene.add(fireball)
+  for(let i=0;i<6;i++)tick()
+  check(!shots.length,'vase should intercept enemy fire')
+  await settle(35)
+  check(vase.position.distanceTo(home)>.15,'enemy impact did not move vase')
+  window.roundsPassed=true
+}
+
+const server=await createServer({server:{host:'127.0.0.1',port:5193},plugins:[{
+  name:'test-rounds',
+  transform(code,id){
+    if(id.endsWith('/game.js'))return code+'\n;('+exerciseRounds.toString()+')()'
+  }
+}]})
+await server.listen()
+const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+try{
+  const page=await browser.newPage()
+  page.on('pageerror',e=>console.error(e))
+  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForFunction(()=>window.roundsPassed,null,{timeout:15000})
+  assert(await page.evaluate(()=>window.roundsPassed))
+  console.log('Havok impact, rotation, landing, reset, aim, projectiles, cover, jump, countdowns, kits and post-match movement passed')
+}finally{
+  await browser.close()
+  await server.close()
+}

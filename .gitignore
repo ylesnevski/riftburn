@@ -1,0 +1,12 @@
+node_modules/
+dist/
+vendor/
+*.blend1
+*.log
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+.env
+.env.*
+*.pem
+*.key
