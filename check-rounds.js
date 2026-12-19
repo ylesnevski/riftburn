@@ -30,6 +30,18 @@ async function exerciseRounds() {
     check(state === 'over' && rig.position.distanceTo(before) > 0.1, 'walking after match')
   }
 
+  // Starting off-center and facing sideways must still put the logo ahead.
+  for (const yaw of [0, Math.PI / 2, -Math.PI / 2, Math.PI, 0.73]) {
+    const local = new V(0.8, 1.53, -0.45)
+    const q = new T.Quaternion().setFromEuler(new T.Euler(0.2, yaw, -0.1, 'YXZ'))
+    placeAtSpawn(local, q)
+    const eye = local.clone().applyQuaternion(rig.quaternion).add(rig.position)
+    const gaze = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
+    check(eye.distanceTo(new V(0, 1.53, 7)) < 1e-6, 'VR spawn position')
+    check(Math.abs(gaze.x) < 1e-6 && gaze.z < 0, 'VR spawn facing logo')
+    check(Math.abs(gaze.y - Math.sin(0.2)) < 1e-6, 'preserve headset pitch')
+  }
+
   // Exercise a run without waiting for real-time countdowns.
   start()
   begin(1)
@@ -68,6 +80,11 @@ async function exerciseRounds() {
   check(!k.group.parent && hp === 76, 'kit reappeared')
   clear()
   tick()
+  const deadline = waveAt
+  mouse = true
+  for (let i = 0; i < 5; i++) tick()
+  mouse = false
+  check(bolts.length === 2 && waveAt === deadline && !enemies.length, 'fire between waves')
   begin(2)
   check(!k.group.parent, 'kit returned between waves')
   clear()
@@ -90,7 +107,6 @@ async function exerciseRounds() {
   // Drive the real IWSDK worker, allowing its asynchronous exchanges to finish.
   renderer.setAnimationLoop(null)
   start()
-  begin(1)
   const settle = async (steps) => {
     for (let i = 0; i < steps; i++) {
       physics.step(1 / 60, i / 60, head, height)
@@ -106,6 +122,7 @@ async function exerciseRounds() {
   tick()
   mouse = false
   for (let i = 0; i < 6; i++) tick()
+  check(waveAt && !enemies.length && label.includes('STARTS IN'), 'fire before wave one')
   check(!bolts.length && kills === 0, 'vase should absorb the bolt')
   await settle(35)
   check(vase.position.distanceTo(home) > 0.35, 'bolt did not move vase')

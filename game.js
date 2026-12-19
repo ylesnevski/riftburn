@@ -347,6 +347,7 @@ let state = 'menu',
   mouse = false,
   held = false,
   vr = false
+let alignOnFirstView = false
 let waveAt = 0,
   retryAt = 0,
   result = ''
@@ -405,25 +406,35 @@ function spawn() {
   sound(140, 0.5)
 }
 
-// Starting a run resets the arena. In VR, compensate for the tracked head offset.
-function start(local) {
+// The logo is straight down the arena's -Z axis from spawn. Cancel only
+// headset yaw, leaving pitch, roll and tracked height under the player's control.
+function placeAtSpawn(local, orientation) {
+  rig.position.set(0, 0, 7)
+  rig.rotation.set(0, 0, 0)
+  if (!local) return
+
+  const forward = new V(0, 0, -1).applyQuaternion(orientation)
+  if (Math.hypot(forward.x, forward.z) > 0.001) {
+    rig.rotation.y = Math.atan2(forward.x, -forward.z)
+  }
+  // Rotate the tracking offset too, so the head stays on the centerline.
+  const offset = local.clone().applyQuaternion(rig.quaternion)
+  rig.position.x -= offset.x
+  rig.position.z -= offset.z
+}
+
+function start(local, orientation) {
   clear()
   $('menu').hidden = true
   $('hud').hidden = vr
   hero.visible = false
-  rig.position.set(0, 0, 7)
-  rig.rotation.set(0, 0, 0)
+  placeAtSpawn(local, orientation)
   height = lift = 0
   jumpHeld = false
   physics.reset()
   camera.position.set(0, 1.65, 0)
   camera.rotation.set(0, 0, 0, 'YXZ')
-  head.copy(rig.position)
-  head.y = 1.65
-  if (local) {
-    rig.position.x -= local.x
-    rig.position.z -= local.z
-  }
+  head.set(0, local?.y ?? 1.65, 7)
   healTime = 0
   hp = 100
   wave = kills = 0
@@ -532,6 +543,7 @@ $('vr').onclick = async () => {
     )
     await renderer.xr.setSession(session)
     vr = true
+    alignOnFirstView = true
     state = 'ready'
     clear()
     held = true
@@ -757,7 +769,8 @@ function combat(dt, t) {
   }
   if (hp <= 0) return finish(false)
   pickups(dt, t)
-  if (!enemies.length) {
+  // An empty arena during the countdown does not mean the wave was cleared.
+  if (!waveAt && !enemies.length) {
     if (wave === 3) return finish(true)
     return queueWave()
   }
@@ -777,6 +790,10 @@ function update(dt, t, frame) {
     if (!view) return
     local.copy(view.transform.position)
     q.copy(view.transform.orientation)
+    if (alignOnFirstView) {
+      placeAtSpawn(local, q)
+      alignOnFirstView = false
+    }
     panel.visible = true
     panel.quaternion.copy(q)
     panel.position
@@ -799,7 +816,7 @@ function update(dt, t, frame) {
     controls = readRight(source)
     if (state === 'ready') {
       ui('Stick moves  /  Grip turns  /  A jumps  /  Trigger starts')
-      if (controls.fire && !held) start(local)
+      if (controls.fire && !held) start(local, q)
       held = controls.fire
       return
     }
@@ -822,7 +839,7 @@ function update(dt, t, frame) {
   const pressed = controls.fire && !held
   held = controls.fire
   if (state === 'over' && pressed && performance.now() >= retryAt) {
-    start(vr ? local : undefined)
+    start(vr ? local : undefined, q)
     return
   }
 
@@ -856,12 +873,8 @@ function update(dt, t, frame) {
     return
   }
   sight()
-  if (waveAt) {
-    if (performance.now() < waveAt) {
-      pickups(dt, t)
-      showStats()
-      return
-    }
+  // Only delay spawning. Weapons and projectiles stay active between waves.
+  if (waveAt && performance.now() >= waveAt) {
     spawn()
     // Newly added meshes need world transforms before the first raycast.
     for (const enemy of enemies) enemy.updateMatrixWorld(true)
