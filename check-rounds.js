@@ -55,6 +55,22 @@ async function exerciseRounds() {
   check(Math.abs(distance - 0.96) < 0.01, 'projectile speed')
   for (let i = 0; i < 18; i++) tick()
   check(!bolts.length && first.userData.hp === 1, 'projectile damage')
+  check(first.userData.flinch > 0, 'hit reaction')
+  enemyEffects.update(0.04, head)
+  const spray = scene.children.find((child) => child.isInstancedMesh && child.instanceColor)
+  check(spray?.visible && spray.count > 0, 'red splash')
+  mouse = true
+  tick()
+  mouse = false
+  for (let i = 0; i < 18; i++) tick()
+  check(kills === 1 && !enemies.includes(first) && first.parent === scene, 'defeat before fade')
+  const shell = first.getObjectByProperty('isMesh', true)
+  const live = enemies[0].getObjectByProperty('isMesh', true)
+  for (let i = 0; i < 16; i++) enemyEffects.update(0.04, head)
+  check(shell.material.opacity > 0 && shell.material.opacity < 1, 'gradual fade')
+  check(live.material.opacity === 1, 'other enemies stay opaque')
+  for (let i = 0; i < 14; i++) enemyEffects.update(0.04, head)
+  check(!first.parent && !first.shadowDisk.parent && !spray.visible, 'effect cleanup')
   rig.position.set(5, 0, 8)
   mouse = true
   tick()
@@ -87,8 +103,18 @@ async function exerciseRounds() {
   check(bolts.length === 2 && waveAt === deadline && !enemies.length, 'fire between waves')
   begin(2)
   check(!k.group.parent, 'kit returned between waves')
-  clear()
+  // The last Warden should finish tumbling while the next wave counts down.
+  const lastWarden = enemies[0]
+  for (const other of enemies.splice(1)) scene.remove(other, other.shadowDisk)
+  lastWarden.position.set(k.x, 1.65, k.z - 3)
+  lastWarden.userData.hp = 1
+  mouse = true
   tick()
+  mouse = false
+  for (let i = 0; i < 4; i++) tick()
+  check(wave === 3 && waveAt && lastWarden.parent === scene, 'last kill during countdown')
+  for (let i = 0; i < 30; i++) enemyEffects.update(0.04, head)
+  check(!lastWarden.parent && !lastWarden.shadowDisk.parent, 'last kill cleanup')
   begin(3)
   clear()
   tick()

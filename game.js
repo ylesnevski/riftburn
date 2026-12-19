@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { motion, readRight } from './input.js'
 import { spawnSites, collect } from './balance.js'
 import { createPhysics } from './physics.js'
+import { createEnemyEffects } from './enemy-effects.js'
 import cover from './assets/cover.json'
 import './style.css'
 
@@ -107,6 +108,7 @@ for (const model of [level, gun, imp, warden, aid, vaseModel])
 
 // The menu uses a separate Warden clone so gameplay can reset independently.
 const physics = createPhysics(scene, vaseModel)
+const enemyEffects = createEnemyEffects(scene)
 const aim = new T.Group(),
   hero = warden.clone()
 rig.add(aim)
@@ -424,6 +426,7 @@ function placeAtSpawn(local, orientation) {
 }
 
 function start(local, orientation) {
+  enemyEffects.reset()
   clear()
   $('menu').hidden = true
   $('hud').hidden = vr
@@ -447,6 +450,7 @@ function start(local, orientation) {
 }
 
 function menu() {
+  enemyEffects.reset()
   state = 'menu'
   clear()
   keys.clear()
@@ -669,13 +673,13 @@ function advanceBolts(dt) {
         sound(810, 0.16)
       } else {
         sound(570, 0.08)
-        obj.scale.multiplyScalar(0.96)
-        if (--obj.userData.hp === 0) {
+        obj.userData.hp--
+        if (obj.userData.hp === 0) {
           sound(170, 0.35)
           kills++
-          scene.remove(obj, obj.shadowDisk)
           enemies.splice(enemies.indexOf(obj), 1)
         }
+        enemyEffects.hit(obj, hit.point, bolt.travel)
       }
     }
     if (hit || bolt.remaining <= 0) {
@@ -711,6 +715,7 @@ function combat(dt, t) {
     const d = e.userData
     e.position.y = 1.55 + 0.28 * Math.sin(t * 2 + d.phase)
     e.lookAt(head)
+    enemyEffects.flinch(e, dt)
     const v = head.clone().sub(e.position),
       dist = v.length()
     if (dist < 1.15) hurt(6)
@@ -920,6 +925,8 @@ renderer.setAnimationLoop((ms, frame) => {
     hero.position.y = 2 + Math.sin(t * 1.6) * 0.12
     hero.rotation.y = -0.42 + 0.1 * Math.sin(t)
   } else update(dt, t, frame)
+  // Finish the final enemy's animation even during a countdown or victory.
+  if (state !== 'menu') enemyEffects.update(dt, head)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
   renderer.render(scene, camera)
 })
