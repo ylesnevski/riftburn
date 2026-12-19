@@ -42,6 +42,28 @@ async function exerciseRounds() {
     check(Math.abs(gaze.y - Math.sin(0.2)) < 1e-6, 'preserve headset pitch')
   }
 
+  // Empty the magazine during the countdown. Holding fire cannot bypass
+  // the empty chamber and briefly dipping the muzzle cannot refill it.
+  start()
+  mouse = true
+  for (let i = 0; i < 21; i++) tick()
+  check(ammo === 0 && label.includes('AMMO 0/6'), 'six rounds')
+  for (let i = 0; i < 25; i++) tick()
+  check(!bolts.length && !dryClickPending && label.includes('POINT DOWN'), 'empty chamber')
+  camera.rotation.x = -1.1
+  tick()
+  check(label.includes('RELOADING'), 'reload cue')
+  camera.rotation.x = 0
+  tick()
+  check(!ammo && !reloadTime, 'cancel short gesture')
+  camera.rotation.x = -1.1
+  for (let i = 0; i < 15; i++) tick()
+  check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
+  camera.rotation.x = 0
+  tick()
+  check(ammo === 5 && bolts.length === 1, 'fire after raising gun')
+  mouse = false
+
   // Exercise a run without waiting for real-time countdowns.
   start()
   begin(1)
@@ -50,20 +72,25 @@ async function exerciseRounds() {
   mouse = false
   const first = enemies[0]
   check(dot.visible && dot.position.distanceTo(first.position) < 1, 'dot on target')
-  check(bolts.length === 1 && first.userData.hp === 2, 'damage before impact')
+  check(bolts.length === 1 && first.userData.hp === 4, 'damage before impact')
   const distance = bolts[0].position.distanceTo(barrel)
   check(Math.abs(distance - 0.96) < 0.01, 'projectile speed')
   for (let i = 0; i < 18; i++) tick()
-  check(!bolts.length && first.userData.hp === 1, 'projectile damage')
+  check(!bolts.length && first.userData.hp === 3, 'projectile damage')
   check(first.userData.flinch > 0, 'hit reaction')
   enemyEffects.update(0.04, head)
   const spray = scene.children.find((child) => child.isInstancedMesh && child.instanceColor)
   check(spray?.visible && spray.count > 0, 'red splash')
-  mouse = true
-  tick()
-  mouse = false
-  for (let i = 0; i < 18; i++) tick()
-  check(kills === 1 && !enemies.includes(first) && first.parent === scene, 'defeat before fade')
+  for (let i = 0; i < 3; i++) {
+    mouse = true
+    tick()
+    mouse = false
+    for (let j = 0; j < 18; j++) tick()
+  }
+  check(
+    kills === 1 && !enemies.includes(first) && first.parent === scene,
+    'defeat before fade'
+  )
   const shell = first.getObjectByProperty('isMesh', true)
   const live = enemies[0].getObjectByProperty('isMesh', true)
   for (let i = 0; i < 16; i++) enemyEffects.update(0.04, head)
@@ -97,6 +124,11 @@ async function exerciseRounds() {
   clear()
   tick()
   const deadline = waveAt
+  check(ammo === 1, 'magazine persists between waves')
+  camera.rotation.x = -1.1
+  for (let i = 0; i < 12; i++) tick()
+  check(ammo === 6, 'partial reload')
+  camera.rotation.x = 0
   mouse = true
   for (let i = 0; i < 5; i++) tick()
   mouse = false
@@ -105,6 +137,7 @@ async function exerciseRounds() {
   check(!k.group.parent, 'kit returned between waves')
   // The last Warden should finish tumbling while the next wave counts down.
   const lastWarden = enemies[0]
+  check(lastWarden.userData.hp === 10, 'Warden health')
   for (const other of enemies.splice(1)) scene.remove(other, other.shadowDisk)
   lastWarden.position.set(k.x, 1.65, k.z - 3)
   lastWarden.userData.hp = 1
@@ -170,6 +203,124 @@ async function exerciseRounds() {
   check(!shots.length, 'vase should intercept enemy fire')
   await settle(35)
   check(vase.position.distanceTo(home) > 0.15, 'enemy impact did not move vase')
+
+  // The fireball counted once. Three more hits should break this vase.
+  const fragments = () =>
+    scene.children.filter((o) => o.name === 'Ceramic shards' && o.visible)
+  const shoot = (target) => physics.strike(target, target.position, new V(0, 0, -1))
+  shoot(vase)
+  shoot(vase)
+  check(vase.parent === scene && !fragments().length, 'vase survived three hits')
+  check(blastDamage(0, 30) === 30 && blastDamage(2, 30) === 15, 'player blast falloff')
+  check(blastDamage(3, 30) === 0 && blastDamage(10, 2, enemyBlastRadius) === 0, 'blast cutoff')
+  const [near, outer, far] = enemies
+  near.position.copy(vase.position).x += 5
+  outer.position.copy(vase.position).x += 9.5
+  far.position.copy(vase.position).x += 10.1
+  head.copy(vase.position)
+  hp = 100
+  shoot(vase)
+  check(hp === 70 && near.userData.hp === 2, 'point-blank player and five-meter enemy damage')
+  check(near.userData.flinch && outer.userData.flinch, 'blast hit reactions')
+  showStats()
+  check(label.includes('2 ENEMIES HIT'), 'blast HUD')
+  check(outer.userData.hp === 3 && far.userData.hp === 4, 'enemy blast falloff')
+  head.set(0, 1.65, 7)
+  enemyEffects.update(0.04, head)
+  const sparkColor = new T.Color()
+  let yellow = 0
+  for (let i = 0; i < spray.count; i++) {
+    spray.getColorAt(i, sparkColor)
+    if (sparkColor.r > 0.9 && sparkColor.g > 0.5) yellow++
+  }
+  check(yellow === 56 && spray.count > yellow, 'yellow vase sparks and red hit spray')
+  const ripple = scene.getObjectByName('Vase shockwave')
+  check(ripple.visible && ripple.scale.x > 0, 'shockwave started')
+  enemyEffects.update(0.55, head)
+  check(ripple.scale.x > 8, 'shockwave reaches distant enemies')
+  enemyEffects.update(0.3, head)
+  check(!ripple.visible, 'shockwave cleanup')
+  far.position.copy(near.position)
+  far.userData.hp = 1
+  outer.userData.hp = 1
+  vaseBlast(vase.position)
+  check(!enemies.length && kills === 3 && hp === 70, 'blast multi-kill and player out of range')
+  tick()
+  check(wave === 2 && waveAt, 'blast cleared wave')
+  check(!vase.parent && !physics.vases.includes(vase), 'fourth hit removed intact vase')
+  check(fragments().reduce((n, mesh) => n + mesh.count, 0) === 15, 'fragment count')
+  const batch = fragments()[0]
+  const before = new T.Matrix4(),
+    after = new T.Matrix4()
+  batch.getMatrixAt(0, before)
+  await settle(25)
+  batch.getMatrixAt(0, after)
+  check(!before.equals(after), 'Havok moved shards')
+  await settle(85)
+  check(batch.material.opacity > 0 && batch.material.opacity < 1, 'shard fade')
+  await settle(50)
+  check(!fragments().length, 'fragment cleanup')
+  start()
+  await settle(10)
+  check(physics.vases.length === 6 && vase.parent === scene, 'vase restored')
+  for (const target of [...physics.vases]) {
+    for (let i = 0; i < 4; i++) shoot(target)
+    await settle(2)
+  }
+  check(!physics.vases.length && fragments().length === 9, 'bounded fragment pool')
+  start()
+  await settle(12)
+  check(!fragments().length && physics.vases.length === 6, 'restart during shatter')
+
+  // Simulate a level headset and a right controller pointing down. Render
+  // each cue offline to check the empty click and reload have audible output.
+  vr = true
+  const source = {
+    handedness: 'right',
+    profiles: ['oculus-touch-v3'],
+    gamepad: {
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 7 }, () => ({ value: 0, pressed: false, touched: false })),
+    },
+  }
+  const gunPose = { position: new V(0.2, 1.25, -0.3), orientation: new T.Quaternion() }
+  const frame = {
+    session: { inputSources: [source] },
+    getViewerPose: () => ({
+      transform: { position: new V(0, 1.65, 0), orientation: new T.Quaternion() },
+    }),
+    getPose: () => ({ transform: gunPose }),
+  }
+
+  // Push a vase using only the tracked pistol. The player capsule stays
+  // 1.25 meters away and the trigger remains released for the whole sweep.
+  start()
+  rig.position.set(home.x, 0, home.z + 1.25)
+  gunPose.position.set(0, 0.65, -0.3)
+  for (let i = 0; i < 50; i++) {
+    gunPose.position.z = -0.3 - Math.min(i, 36) * 0.014
+    update(1 / 60, i / 60, frame)
+    await new Promise((resolve) => setTimeout(resolve, 9))
+  }
+  check(vase.position.z < home.z - 0.15, 'pistol contact pushed vase')
+  check(ammo === 6 && !bolts.length, 'pushing needs no ammunition')
+  for (let i = 0; i < 3; i++) shoot(vase)
+  check(vase.parent === scene, 'pistol contact must not count as a projectile hit')
+  start()
+  gunPose.position.set(0.2, 1.25, -0.3)
+  ammo = 0
+  dryClickPending = true
+  for (const cue of ['empty', 'reload']) {
+    audio = new OfflineAudioContext(1, 24000, 48000)
+    if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), -1.1)
+    for (let i = 0; i < 13; i++) update(0.04, 1, frame)
+    check(ammo === (cue === 'empty' ? 0 : 6), 'right-controller reload')
+    const clip = await audio.startRendering()
+    check(
+      clip.getChannelData(0).some((sample) => Math.abs(sample) > 0.02),
+      cue + ' audio'
+    )
+  }
   window.roundsPassed = true
 }
 
@@ -197,10 +348,10 @@ try {
     if (m.type() === 'error') console.error(m.text())
   })
   await page.goto(server.resolvedUrls.local[0])
-  await page.waitForFunction(() => window.roundsPassed, null, { timeout: 15000 })
+  await page.waitForFunction(() => window.roundsPassed, null, { timeout: 25000 })
   assert(await page.evaluate(() => window.roundsPassed))
   console.log(
-    'Havok impact, rotation, landing, reset, aim, projectiles, cover, jump, countdowns, kits and post-match movement passed'
+    'Magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
   )
 } finally {
   await browser.close()

@@ -10,9 +10,10 @@ import {
   PhysicsShapeType,
 } from './node_modules/@iwsdk/core/dist/physics/index.js'
 import cover from './assets/cover.json'
+import { createShards } from './vase-shards.js'
 
 // Havok owns dynamic props. The game supplies the player pose each frame.
-export function createPhysics(scene, model) {
+export function createPhysics(scene, model, gun, onShatter) {
   const world = new World({ entityCapacity: 64 })
   for (const component of [PhysicsBody, PhysicsShape, PhysicsManipulation])
     world.registerComponent(component)
@@ -23,8 +24,8 @@ export function createPhysics(scene, model) {
   const { Static, Dynamic, Kinematic } = PhysicsState
   const { Box, ConvexHull, Capsules } = PhysicsShapeType
 
-  // Attach a Three.js transform to an entity in the physics-only world.
-  function body(object, state, shape, dimensions) {
+  // Shards keep their shape between bursts but only simulate while active.
+  function collider(object, shape, dimensions) {
     const entity = world.createEntity()
     entity.object3D = object
     entity.addComponent(PhysicsShape, {
@@ -34,9 +35,36 @@ export function createPhysics(scene, model) {
       friction: 0.57,
       restitution: 0.15,
     })
+    return entity
+  }
+
+  function activate(entity, state) {
     entity.addComponent(PhysicsBody, { state, linearDamping: 0.28, angularDamping: 0.65 })
     return entity
   }
+
+  function body(object, state, shape, dimensions) {
+    return activate(collider(object, shape, dimensions), state)
+  }
+
+  function retire(entity) {
+    if (entity.hasComponent(PhysicsManipulation)) entity.removeComponent(PhysicsManipulation)
+    entity.removeComponent(PhysicsBody)
+  }
+
+  // 10 arena boxes, player, two pistol parts, six vases and up to 45 shards.
+  const shards = createShards(
+    scene,
+    (object) => collider(object, Box, [0.29, 0.28, 0.095]),
+    (entity, velocity, spin) => {
+      activate(entity, Dynamic)
+      entity.addComponent(PhysicsManipulation, {
+        linearVelocity: velocity.toArray(),
+        angularVelocity: spin.toArray(),
+      })
+    },
+    retire
+  )
 
   // Simple boxes approximate the floor, walls, portal and cover.
   function box(x, y, z, w, h, d) {
@@ -57,6 +85,28 @@ export function createPhysics(scene, model) {
   player.position.set(0, 0.82, 7)
   const proxy = body(player, Kinematic, Capsules, [0.28, 1.6, 0])
 
+  // The barrel points along local -Z. Children of the pistol follow the
+  // controller, rig turns and recoil without a second copy of the aim math.
+  function pistolPart(dimensions, y, z, tilt = 0) {
+    const part = new Object3D()
+    part.position.set(0, y, z)
+    part.rotation.x = tilt
+    gun.add(part)
+    return collider(part, Box, dimensions)
+  }
+  const pistol = [
+    pistolPart([0.095, 0.095, 0.455], 0, -0.135),
+    pistolPart([0.058, 0.18, 0.085], -0.105, 0.04, -0.25),
+  ]
+
+  // Recreate at the next valid pose instead of sweeping from a stale position
+  // across the arena when tracking returns or a run restarts.
+  function disablePistol() {
+    for (const part of pistol) {
+      if (part.hasComponent(PhysicsBody)) retire(part)
+    }
+  }
+
   // Index vases by their scene roots so a hit can find its physics entity.
   const props = new Map()
   for (const [x, z] of [
@@ -71,7 +121,7 @@ export function createPhysics(scene, model) {
     vase.position.set(x, 0.56, z)
     scene.add(vase)
     const entity = body(vase, Dynamic, ConvexHull, [0, 0, 0])
-    props.set(vase, { entity, home: vase.position.clone() })
+    props.set(vase, { entity, home: vase.position.clone(), hits: 0 })
   }
   const vases = [...props.keys()]
 
@@ -84,8 +134,18 @@ export function createPhysics(scene, model) {
   }
 
   function reset() {
+    disablePistol()
+    shards.reset()
     place(proxy, new Vector3(0, 0.82, 7))
-    for (const { entity, home } of props.values()) {
+    vases.length = 0
+    for (const [vase, prop] of props) {
+      const { entity, home } = prop
+      prop.hits = 0
+      vases.push(vase)
+      if (!entity.hasComponent(PhysicsBody)) {
+        scene.add(vase)
+        activate(entity, Dynamic)
+      }
       if (entity.hasComponent(PhysicsManipulation)) entity.removeComponent(PhysicsManipulation)
       place(entity, home)
     }
@@ -96,6 +156,18 @@ export function createPhysics(scene, model) {
     const prop = props.get(object)
     if (!prop) return false
     const { entity } = prop
+    if (prop.hits >= 4) return false
+    if (++prop.hits === 4) {
+      const velocity = new Vector3().fromArray(
+        entity.getVectorView(PhysicsBody, '_linearVelocity')
+      )
+      retire(entity)
+      scene.remove(object)
+      vases.splice(vases.indexOf(object), 1)
+      shards.shatter(object, point, direction, velocity)
+      onShatter(object.position)
+      return true
+    }
     if (entity.hasComponent(PhysicsManipulation)) return true
     // PhysicsManipulation applies force at the center. Derive spin from the
     // hit offset so a glancing blow behaves differently to a central shot.
@@ -120,8 +192,12 @@ export function createPhysics(scene, model) {
   // Refresh world matrices before the next aiming or projectile query.
   function step(dt, t, head, height) {
     player.position.set(head.x, height + 0.82, head.z)
+    for (const part of pistol) {
+      if (!part.hasComponent(PhysicsBody)) activate(part, Kinematic)
+    }
     world.update(dt, t)
+    shards.update(dt)
     for (const vase of vases) vase.updateMatrixWorld(true)
   }
-  return { vases, reset, strike, step }
+  return { vases, reset, strike, step, disablePistol, clearShards: shards.reset }
 }

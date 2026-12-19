@@ -3,7 +3,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { motion, readRight } from './input.js'
-import { spawnSites, collect } from './balance.js'
+import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
 import cover from './assets/cover.json'
@@ -41,7 +41,9 @@ scene.add(new T.HemisphereLight(0xffede5, 0xb7abc8, 1.28))
 const sun = new T.DirectionalLight(0xffad78, 3.35)
 sun.position.set(13, 25, -10)
 sun.castShadow = true
-sun.shadow.mapSize.set(1024, 1024)
+// At 34 m across, 1536 gives about 2.2 cm per shadow texel. Keep the
+// filter narrow enough to preserve the outline of the pistol's grip.
+sun.shadow.mapSize.set(1536, 1536)
 Object.assign(sun.shadow.camera, {
   left: -17,
   right: 17,
@@ -51,9 +53,9 @@ Object.assign(sun.shadow.camera, {
   far: 52,
 })
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.normalBias = 0.021
+sun.shadow.normalBias = 0.014
 sun.shadow.bias = -0.00015
-sun.shadow.radius = 1.35
+sun.shadow.radius = 0.85
 scene.add(sun)
 const furnace = new T.PointLight(0xff410c, 60, 10)
 furnace.position.set(0, 2.8, -8.6)
@@ -107,8 +109,7 @@ for (const model of [level, gun, imp, warden, aid, vaseModel])
   })
 
 // The menu uses a separate Warden clone so gameplay can reset independently.
-const physics = createPhysics(scene, vaseModel)
-const enemyEffects = createEnemyEffects(scene)
+const physics = createPhysics(scene, vaseModel, gun, vaseBlast)
 const aim = new T.Group(),
   hero = warden.clone()
 rig.add(aim)
@@ -131,6 +132,7 @@ fade.addColorStop(1, '#ffffff00')
 brush.fillStyle = fade
 brush.fillRect(0, 0, 128, 128)
 const soft = new T.CanvasTexture(gradient)
+const enemyEffects = createEnemyEffects(scene, halo)
 
 function halo(parent, x, y, z, size, color) {
   const light = new T.Sprite(
@@ -302,7 +304,13 @@ function ui(message) {
   ctx.fillStyle = hp <= 25 ? '#ff6644' : '#afffff'
   ctx.font = 'bold 46px sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(message, 512, 81, 980)
+  const [stats, hint] = message.split('\n')
+  ctx.fillText(stats, 512, hint ? 56 : 81, 980)
+  if (hint) {
+    ctx.fillStyle = '#ffcb65'
+    ctx.font = 'bold 36px sans-serif'
+    ctx.fillText(hint, 512, 102, 980)
+  }
   texture.needsUpdate = true
 }
 
@@ -328,6 +336,37 @@ function enableAudio() {
   audio ??= new AudioContext()
   audio.resume()
 }
+
+// Short metallic clicks and a rising slide distinguish an empty chamber
+// from the start and end of a reload, even without looking at the HUD.
+function mechanism(from, to, duration, delay = 0) {
+  if (!audio) return
+  const t = audio.currentTime + delay
+  const oscillator = audio.createOscillator()
+  const gain = audio.createGain()
+  oscillator.type = 'triangle'
+  oscillator.frequency.setValueAtTime(from, t)
+  oscillator.frequency.exponentialRampToValueAtTime(to, t + duration)
+  gain.gain.setValueAtTime(0.0001, t)
+  gain.gain.linearRampToValueAtTime(0.12, t + 0.003)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+  oscillator.connect(gain).connect(audio.destination)
+  oscillator.start(t)
+  oscillator.stop(t + duration)
+}
+
+function emptyClick() {
+  mechanism(2400, 380, 0.045)
+  mechanism(780, 140, 0.06, 0.035)
+}
+
+const magazineSize = 6
+const reloadSeconds = 0.45
+const reloadAngle = -Math.sin(T.MathUtils.degToRad(50))
+let ammo = magazineSize
+let reloadTime = 0
+let dryClickPending = false
+let loweredAfterReload = false
 
 // Run and wave state
 // shots holds enemy fireballs. bolts holds player projectiles. Frame deltas
@@ -379,6 +418,8 @@ function queueWave() {
   showStats()
 }
 
+let blastNotice = '', blastUntil = 0
+
 function showStats() {
   const remaining = Math.max(1, Math.ceil((waveAt - performance.now()) / 1000))
   const status = waveAt
@@ -386,7 +427,10 @@ function showStats() {
     : healTime
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
-  ui('HP ' + hp + '    /    WAVE ' + wave + ' of 3    /    ' + status)
+  const notice = performance.now() < blastUntil ? blastNotice : ''
+  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? 'POINT DOWN TO RELOAD' : notice
+  const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
+  ui(hint ? stats + '\n' + hint : stats)
 }
 
 // Pick spawn sites after the countdown because the player can move during it.
@@ -399,7 +443,7 @@ function spawn() {
     const [x, z] = spots[i]
     e.position.set(x, 1.6, z)
     e.scale.setScalar(heavy ? 1.4 : 1)
-    e.userData = { heavy, hp: heavy ? 5 : 2, timer: 3.8 + i * 0.85, phase: i }
+    e.userData = { heavy, hp: heavy ? 10 : 4, timer: 3.8 + i * 0.85, phase: i }
     e.shadowDisk = shade.clone()
     e.shadowDisk.position.set(x, 0.023, z)
     scene.add(e, e.shadowDisk)
@@ -426,6 +470,7 @@ function placeAtSpawn(local, orientation) {
 }
 
 function start(local, orientation) {
+  blastUntil = 0
   enemyEffects.reset()
   clear()
   $('menu').hidden = true
@@ -439,6 +484,9 @@ function start(local, orientation) {
   camera.rotation.set(0, 0, 0, 'YXZ')
   head.set(0, local?.y ?? 1.65, 7)
   healTime = 0
+  ammo = magazineSize
+  reloadTime = 0
+  dryClickPending = loweredAfterReload = false
   hp = 100
   wave = kills = 0
   state = 'playing'
@@ -451,6 +499,8 @@ function start(local, orientation) {
 
 function menu() {
   enemyEffects.reset()
+  physics.disablePistol()
+  physics.clearShards()
   state = 'menu'
   clear()
   keys.clear()
@@ -640,6 +690,8 @@ plasma.add(tail)
 const boltPool = []
 
 function fire() {
+  ammo--
+  dryClickPending = ammo === 0
   cool = 0.145
   sound(290, 0.14)
   const bolt = boltPool.pop() ?? plasma.clone()
@@ -653,6 +705,37 @@ function fire() {
   scene.add(bolt)
 }
 const back = new V(0, 0, -1)
+
+// Use the gun's world-space direction from sight(), independent of head tilt.
+// A brief hold avoids reloading when the player sweeps past the floor.
+function updateMagazine(dt, trigger, pressed, aimY) {
+  const down = aimY <= reloadAngle
+  if (!down || !trigger) loweredAfterReload = false
+  if (!ammo && (pressed || (dryClickPending && cool <= 0))) {
+    emptyClick()
+    dryClickPending = false
+  }
+
+  if (down && ammo < magazineSize && (!trigger || !ammo || reloadTime > 0)) {
+    if (!reloadTime) {
+      mechanism(520, 160, 0.09)
+      mechanism(180, 1300, 0.34, 0.055)
+    }
+    reloadTime += dt
+    if (reloadTime >= reloadSeconds) {
+      ammo = magazineSize
+      reloadTime = 0
+      loweredAfterReload = true
+      mechanism(1450, 260, 0.1)
+      mechanism(720, 1440, 0.16, 0.06)
+    }
+    return false
+  }
+  reloadTime = 0
+  if (loweredAfterReload || !trigger || !ammo) return false
+  if (cool <= 0) fire()
+  return true
+}
 
 // Sweep the entire distance traveled this frame to catch thin targets.
 // Iterate backwards so removing a spent bolt leaves the remaining indices valid.
@@ -669,18 +752,9 @@ function advanceBolts(dt) {
     if (hit) {
       let obj = hit.object
       while (obj.parent !== scene) obj = obj.parent
-      if (physics.strike(obj, hit.point, bolt.travel)) {
-        sound(810, 0.16)
-      } else {
-        sound(570, 0.08)
-        obj.userData.hp--
-        if (obj.userData.hp === 0) {
-          sound(170, 0.35)
-          kills++
-          enemies.splice(enemies.indexOf(obj), 1)
-        }
-        enemyEffects.hit(obj, hit.point, bolt.travel)
-      }
+      if (!physics.strike(obj, hit.point, bolt.travel)) {
+        hitEnemy(obj, 1, hit.point, bolt.travel)
+      } else if (obj.parent) sound(810, 0.16)
     }
     if (hit || bolt.remaining <= 0) {
       scene.remove(bolt)
@@ -688,6 +762,47 @@ function advanceBolts(dt) {
       boltPool.push(bolt)
     }
   }
+}
+
+function hitEnemy(enemy, amount, point, incoming) {
+  sound(570, 0.08)
+  enemy.userData.hp = Math.max(0, enemy.userData.hp - amount)
+  if (!enemy.userData.hp) {
+    sound(170, 0.35)
+    kills++
+    enemies.splice(enemies.indexOf(enemy), 1)
+  }
+  enemyEffects.hit(enemy, point, incoming)
+}
+
+// Resolve damage once at the vase's actual position, regardless of who fired.
+function vaseBlast(origin) {
+  // A low thump under the ceramic chimes.
+  sound(185, 0.65, 0.12)
+  sound(760, 0.2, 0.045)
+  sound(1580, 0.33, 0.035)
+  sound(2690, 0.48, 0.018)
+
+  // Match the Havok player capsule center, including jump height.
+  const playerCenter = new V(head.x, height + 0.82, head.z)
+  const loss = blastDamage(playerCenter.distanceTo(origin), 30)
+  if (loss) hurt(loss, true)
+
+  // A single burst can kill several monsters, removing them from this array.
+  let hits = 0
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i]
+    const outward = enemy.position.clone().sub(origin)
+    const amount = blastDamage(outward.length(), 2, enemyBlastRadius)
+    if (!amount) continue
+    hits++
+    outward.normalize()
+    const point = enemy.position.clone().addScaledVector(outward, -0.4)
+    hitEnemy(enemy, amount, point, outward)
+  }
+  enemyEffects.vaseBurst(origin, enemyBlastRadius)
+  blastNotice = hits === 1 ? 'BLAST • 1 ENEMY HIT' : 'BLAST • ' + hits + ' ENEMIES HIT'
+  blastUntil = performance.now() + 1800
 }
 
 // Enemy movement, attacks and damage
@@ -703,9 +818,10 @@ orb.add(
 )
 halo(orb, 0, 0, 0, 1.3, 0xff5010)
 
-function hurt(n) {
-  if (damage > 0) return
-  hp -= n
+function hurt(n, blast = false) {
+  // Distinct vase explosions still count during the contact damage cooldown.
+  if (damage > 0 && !blast) return
+  hp = Math.max(0, hp - n)
   damage = 0.85
   sound(94, 0.25)
 }
@@ -792,7 +908,10 @@ function update(dt, t, frame) {
     if (!frame) return
     const ref = renderer.xr.getReferenceSpace(),
       view = frame.getViewerPose(ref)
-    if (!view) return
+    if (!view) {
+      physics.disablePistol()
+      return
+    }
     local.copy(view.transform.position)
     q.copy(view.transform.orientation)
     if (alignOnFirstView) {
@@ -811,6 +930,8 @@ function update(dt, t, frame) {
     const pose = source && frame.getPose(source.targetRaySpace, ref)
     aim.visible = !!pose
     if (!pose) {
+      physics.disablePistol()
+      reloadTime = 0
       muzzle(0)
       dot.visible = false
       ui('Connect right controller')
@@ -888,11 +1009,16 @@ function update(dt, t, frame) {
   // Weapon cooldown, recoil and damage feedback
   cool -= dt
   damage = Math.max(0, damage - dt)
-  if (controls.fire && cool <= 0) fire()
+  const firing = updateMagazine(
+    dt,
+    controls.fire,
+    pressed,
+    vr ? direction.y : Math.sin(camera.rotation.x)
+  )
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
     const distance = flash.position.distanceTo(head)
-    const intensity = controls.fire ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
+    const intensity = firing ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
     muzzle(T.MathUtils.damp(flash.intensity, intensity, 12, dt))
     gun.position.z = Math.max(0, cool) * 0.045
   } else {

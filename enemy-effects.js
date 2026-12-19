@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Keep every splash and ember in one draw call. Reuse the oldest slots
 // during sustained fire so the particle budget stays fixed in VR.
-export function createEnemyEffects(scene) {
+export function createEnemyEffects(scene, halo) {
   const capacity = 192
   // Bake a bright leading edge into the shared droplet mesh.
   const geometry = new T.IcosahedronGeometry(1, 0)
@@ -29,11 +29,51 @@ export function createEnemyEffects(scene) {
     life: 0,
   }))
   const colors = [0x930019, 0xee0732, 0xff293a, 0xff5644, 0xffaf52].map((c) => new T.Color(c))
+  const gold = [0xffc400, 0xffed26, 0xfffa91].map((c) => new T.Color(c))
   const stamp = new T.Object3D()
   const up = new T.Vector3(0, 1, 0)
   const axis = new T.Vector3()
   const dying = []
   let cursor = 0
+
+  // A thin ground ripple shows enemy reach without shading the entire disk.
+  const rim = new T.RingGeometry(0.955, 1, 64)
+  const waves = Array.from({ length: 3 }, () => {
+    const ring = new T.Mesh(rim, new T.MeshBasicMaterial({
+      color: 0xffb21e,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }))
+    ring.name = 'Vase shockwave'
+    ring.rotation.x = -Math.PI / 2
+    scene.add(ring)
+    const glow = halo(scene, 0, 0, 0, 1, 0xffad27)
+    ring.visible = glow.visible = false
+    return { ring, glow, age: 0, radius: 0 }
+  })
+  let nextWave = 0
+
+  function vaseBurst(origin, radius) {
+    const wave = waves[nextWave++ % waves.length]
+    wave.age = 0
+    wave.radius = radius
+    wave.ring.position.set(origin.x, 0.045, origin.z)
+    wave.ring.visible = true
+    wave.glow.position.copy(origin)
+    wave.glow.position.y += 0.35
+    for (let i = 0; i < 56; i++) {
+      const spark = particles[cursor++ % capacity]
+      const angle = i * 2.4
+      const spread = 1.5 + Math.random() * 5.5
+      spark.p.copy(origin)
+      spark.v.set(Math.cos(angle) * spread, 2.5 + Math.random() * 6, Math.sin(angle) * spread)
+      spark.ember = false
+      spark.life = spark.duration = 0.5 + Math.random() * 0.35
+      spark.size = 0.04 + Math.random() * 0.045
+      spark.color = gold[i % gold.length]
+    }
+  }
 
   function burst(origin, incoming, count) {
     const embers = !incoming
@@ -114,6 +154,23 @@ export function createEnemyEffects(scene) {
   }
 
   function update(dt, head) {
+    for (const wave of waves) {
+      const { ring, glow, radius } = wave
+      if (!ring.visible) continue
+      const age = (wave.age += dt)
+      const u = Math.min(1, age / 0.85)
+      ring.scale.setScalar(radius * (1 - (1 - u) ** 2))
+      ring.material.opacity = 1 - T.MathUtils.smoothstep(u, 0.48, 1)
+      ring.visible = u < 1
+      // Fade the core near the headset, including when leaning over a vase.
+      const near = T.MathUtils.smoothstep(head.distanceTo(glow.position), 1.3, 3)
+      glow.visible = age < 0.48 && near > 0
+      if (glow.visible) {
+        glow.scale.setScalar(2 + age * 8)
+        glow.material.opacity = near * (1 - age / 0.48)
+      }
+    }
+
     for (let i = dying.length - 1; i >= 0; i--) {
       const d = dying[i]
       const e = d.enemy
@@ -169,10 +226,11 @@ export function createEnemyEffects(scene) {
   }
 
   function reset() {
+    for (const { ring, glow } of waves) ring.visible = glow.visible = false
     while (dying.length) removeShell(dying.length - 1)
     for (const drop of particles) drop.life = 0
     drops.visible = false
   }
 
-  return { hit, flinch, update, reset }
+  return { hit, flinch, vaseBurst, update, reset }
 }

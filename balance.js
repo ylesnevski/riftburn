@@ -31,3 +31,12 @@ export function collect(kit, head, hp) {
   kit.used = true
   return Math.min(100, hp + 40)
 }
+
+// Keep self-damage local while letting a vase catch a group across a lane.
+export const enemyBlastRadius = 10
+
+// Full strength through the first meter, then round up to whole HP.
+export function blastDamage(distance, maximum, radius = 3) {
+  const strength = Math.min(1, Math.max(0, (radius - distance) / (radius - 1)))
+  return Math.ceil(maximum * strength)
+}
