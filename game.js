@@ -365,6 +365,7 @@ const reloadSeconds = 0.45
 const reloadAngle = -Math.sin(T.MathUtils.degToRad(50))
 let ammo = magazineSize
 let reloadTime = 0
+let reloadRequested = false
 let dryClickPending = false
 let loweredAfterReload = false
 
@@ -428,7 +429,8 @@ function showStats() {
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
-  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? 'POINT DOWN TO RELOAD' : notice
+  const reloadHint = vr ? 'POINT DOWN TO RELOAD' : 'PRESS R TO RELOAD'
+  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
   ui(hint ? stats + '\n' + hint : stats)
 }
@@ -486,6 +488,7 @@ function start(local, orientation) {
   healTime = 0
   ammo = magazineSize
   reloadTime = 0
+  reloadRequested = false
   dryClickPending = loweredAfterReload = false
   hp = 100
   wave = kills = 0
@@ -553,17 +556,31 @@ document.onpointerlockchange = () => {
 }
 window.onkeydown = (e) => {
   keys.add(e.code)
+  if (!vr && state === 'playing' && e.code === 'KeyR' && !e.repeat) reloadRequested = true
   if (e.code === 'Escape' && !vr) menu()
 }
 window.onkeyup = (e) => keys.delete(e.code)
 window.onblur = () => {
   mouse = false
+  reloadRequested = false
   keys.clear()
 }
-window.onmousedown = (e) => {
-  if (e.button === 0) mouse = true
+
+// Standard browser Back/Forward buttons use 3/4. Also accept extra buttons 5/6.
+function desktopButton(e) {
+  if (vr || state === 'menu') return
+  const down = e.type === 'mousedown'
+  if (e.button === 0) mouse = down
+  if (e.button < 2 || e.button > 6) return
+  e.preventDefault()
+  const key = 'Mouse' + e.button
+  if (down) keys.add(key)
+  else keys.delete(key)
 }
-window.onmouseup = () => (mouse = false)
+window.onmousedown = window.onmouseup = desktopButton
+window.oncontextmenu = window.onauxclick = (e) => {
+  if (!vr && state !== 'menu') e.preventDefault()
+}
 window.onmousemove = (e) => {
   if (!vr && state !== 'menu' && document.pointerLockElement) {
     camera.rotation.y -= e.movementX * 0.002
@@ -579,7 +596,7 @@ if (!supported) {
   $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
-    'WASD  Move   /   Mouse  Aim   /   Click  Fire   /   Space  Jump   /   Esc  Menu'
+    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Esc  Menu'
 }
 $('vr').onclick = async () => {
   try {
@@ -707,16 +724,20 @@ function fire() {
 const back = new V(0, 0, -1)
 
 // Use the gun's world-space direction from sight(), independent of head tilt.
-// A brief hold avoids reloading when the player sweeps past the floor.
-function updateMagazine(dt, trigger, pressed, aimY) {
-  const down = aimY <= reloadAngle
+// A desktop tap commits to the reload. VR requires holding the muzzle down.
+function updateMagazine(dt, trigger, pressed) {
+  const down = vr && direction.y <= reloadAngle
+  const reloading = vr
+    ? down && (!trigger || !ammo || reloadTime > 0)
+    : reloadRequested || reloadTime > 0
+  reloadRequested = false
   if (!down || !trigger) loweredAfterReload = false
   if (!ammo && (pressed || (dryClickPending && cool <= 0))) {
     emptyClick()
     dryClickPending = false
   }
 
-  if (down && ammo < magazineSize && (!trigger || !ammo || reloadTime > 0)) {
+  if (reloading && ammo < magazineSize) {
     if (!reloadTime) {
       mechanism(520, 160, 0.09)
       mechanism(180, 1300, 0.34, 0.055)
@@ -725,7 +746,7 @@ function updateMagazine(dt, trigger, pressed, aimY) {
     if (reloadTime >= reloadSeconds) {
       ammo = magazineSize
       reloadTime = 0
-      loweredAfterReload = true
+      loweredAfterReload = vr
       mechanism(1450, 260, 0.1)
       mechanism(720, 1440, 0.16, 0.06)
     }
@@ -947,12 +968,14 @@ function update(dt, t, frame) {
       return
     }
   } else {
+    const backward = keys.has('KeyS') || keys.has('Mouse3') || keys.has('Mouse6')
+    const forwardHeld = keys.has('KeyW') || keys.has('Mouse4') || keys.has('Mouse5')
     controls = {
       x: +keys.has('KeyD') - keys.has('KeyA'),
-      y: +keys.has('KeyS') - keys.has('KeyW'),
+      y: +backward - forwardHeld,
       grip: keys.has('ShiftLeft'),
       fire: mouse,
-      jump: keys.has('Space'),
+      jump: keys.has('Space') || keys.has('Mouse2'),
     }
     aim.visible = true
     aim.position.set(0.19, -0.19, -0.29).applyQuaternion(q).add(local)
@@ -1009,12 +1032,7 @@ function update(dt, t, frame) {
   // Weapon cooldown, recoil and damage feedback
   cool -= dt
   damage = Math.max(0, damage - dt)
-  const firing = updateMagazine(
-    dt,
-    controls.fire,
-    pressed,
-    vr ? direction.y : Math.sin(camera.rotation.x)
-  )
+  const firing = updateMagazine(dt, controls.fire, pressed)
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
     const distance = flash.position.distanceTo(head)

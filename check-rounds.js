@@ -42,26 +42,46 @@ async function exerciseRounds() {
     check(Math.abs(gaze.y - Math.sin(0.2)) < 1e-6, 'preserve headset pitch')
   }
 
-  // Empty the magazine during the countdown. Holding fire cannot bypass
-  // the empty chamber and briefly dipping the muzzle cannot refill it.
+  const button = (type, button) =>
+    window.dispatchEvent(new MouseEvent(type, { button, cancelable: true }))
+  function tapReload() {
+    for (const type of ['keydown', 'keyup'])
+      window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyR' }))
+  }
+  start()
+  for (const id of [4, 3, 5, 6]) {
+    const z = rig.position.z
+    check(!button('mousedown', id), 'suppress mouse navigation')
+    tick()
+    button('mouseup', id)
+    check((rig.position.z < z) === (id === 4 || id === 5) && rig.position.z !== z, 'mouse move ' + id)
+  }
+  button('mousedown', 0)
+  button('mousedown', 2)
+  tick()
+  button('mouseup', 2)
+  check(height > 0 && mouse && ammo === 5, 'jump while firing')
+  check(!button('contextmenu', 2), 'suppress context menu')
+  button('mouseup', 0)
+
+  // Looking down on desktop must never refill the magazine.
   start()
   mouse = true
   for (let i = 0; i < 21; i++) tick()
   check(ammo === 0 && label.includes('AMMO 0/6'), 'six rounds')
   for (let i = 0; i < 25; i++) tick()
-  check(!bolts.length && !dryClickPending && label.includes('POINT DOWN'), 'empty chamber')
-  camera.rotation.x = -1.1
-  tick()
-  check(label.includes('RELOADING'), 'reload cue')
-  camera.rotation.x = 0
-  tick()
-  check(!ammo && !reloadTime, 'cancel short gesture')
+  check(!bolts.length && !dryClickPending && label.includes('PRESS R'), 'empty chamber')
   camera.rotation.x = -1.1
   for (let i = 0; i < 15; i++) tick()
-  check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
+  check(!ammo && !reloadTime, 'desktop ignores muzzle angle')
   camera.rotation.x = 0
+  tapReload()
   tick()
-  check(ammo === 5 && bolts.length === 1, 'fire after raising gun')
+  check(label.includes('RELOADING'), 'reload cue')
+  for (let i = 0; i < 11; i++) tick()
+  check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
+  tick()
+  check(ammo === 5 && bolts.length === 1, 'resume firing after desktop reload')
   mouse = false
 
   // Exercise a run without waiting for real-time countdowns.
@@ -125,10 +145,9 @@ async function exerciseRounds() {
   tick()
   const deadline = waveAt
   check(ammo === 1, 'magazine persists between waves')
-  camera.rotation.x = -1.1
+  tapReload()
   for (let i = 0; i < 12; i++) tick()
   check(ammo === 6, 'partial reload')
-  camera.rotation.x = 0
   mouse = true
   for (let i = 0; i < 5; i++) tick()
   mouse = false
