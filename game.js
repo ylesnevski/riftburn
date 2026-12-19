@@ -1,565 +1,912 @@
+// Riftburn entry point. Scene setup runs once. The animation loop at the end
+// calls update() for gameplay and renders both desktop and headset views.
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {motion,readRight} from './input.js'
-import {spawnSites,collect} from './balance.js'
-import {createPhysics} from './physics.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { motion, readRight } from './input.js'
+import { spawnSites, collect } from './balance.js'
+import { createPhysics } from './physics.js'
 import cover from './assets/cover.json'
 import './style.css'
 
-const $=id=>document.getElementById(id)
-const V=T.Vector3, up=new V(0,1,0), scene=new T.Scene(), rig=new T.Group()
-const renderer=new T.WebGLRenderer({antialias:true})
+// Renderer and player rig
+// The rig moves through the arena. Headset and controller poses are local to it.
+const $ = (id) => document.getElementById(id)
+const V = T.Vector3,
+  up = new V(0, 1, 0),
+  scene = new T.Scene(),
+  rig = new T.Group()
+const renderer = new T.WebGLRenderer({ antialias: true })
 document.body.append(renderer.domElement)
-renderer.xr.enabled=true
-renderer.shadowMap.enabled=true
-renderer.shadowMap.type=T.PCFShadowMap
-renderer.shadowMap.autoUpdate=false
-const camera=new T.PerspectiveCamera(72,1,.035,110)
+renderer.xr.enabled = true
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFShadowMap
+renderer.shadowMap.autoUpdate = false
+const camera = new T.PerspectiveCamera(72, 1, 0.035, 110)
 scene.add(rig)
 rig.add(camera)
-function resize(){
-  camera.aspect=innerWidth/innerHeight
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(1.6,devicePixelRatio))
-  renderer.setSize(innerWidth,innerHeight)
+  renderer.setPixelRatio(Math.min(1.6, devicePixelRatio))
+  renderer.setSize(innerWidth, innerHeight)
 }
-window.onresize=resize
+window.onresize = resize
 resize()
-scene.fog=new T.FogExp2(0xad3827,.028)
-scene.add(new T.HemisphereLight(0xffede5,0xb7abc8,1.28))
-const sun=new T.DirectionalLight(0xffad78,3.35)
-sun.position.set(13,25,-10)
-sun.castShadow=true
-sun.shadow.mapSize.set(1024,1024)
-Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:52})
-sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.normalBias=.021
-sun.shadow.bias=-.00015
-sun.shadow.radius=1.35
-scene.add(sun)
-const furnace=new T.PointLight(0xff410c,60,10)
-furnace.position.set(0,2.8,-8.6)
-scene.add(furnace)
-const sky=new T.Mesh(new T.SphereGeometry(75,32,24),new T.ShaderMaterial({
-  side:T.BackSide,
-  vertexShader:'varying float h;void main(){h=position.y/75.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying float h;void main(){gl_FragColor=vec4(mix(vec3(1.,.34,.075),vec3(.09,.035,.16),smoothstep(.05,.64,h)),1.);}'
-}))
-scene.add(sky)
-const ash=new T.BufferGeometry()
-ash.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:2100},(_,i)=>Math.random()*26-(i%3===1?10:13)),3))
-const sparks=new T.Points(ash,new T.PointsMaterial({color:0xff9b43,size:.038}))
-scene.add(sparks)
-const loader=new GLTFLoader()
-const files=import.meta.glob('./assets/*.glb',{query:'?url',import:'default',eager:true})
-const [level,gun,imp,warden,aid,vaseModel]=await Promise.all(['Kiln','Volt','Imp','Warden','Aid','Vase'].map(async name=>
-  (await loader.loadAsync(files['./assets/'+name+'.glb'])).scene
-)).catch(e=>{$('status').textContent='Level loading failed. '+e.message;throw e})
-// Preserve etched detail on surfaces viewed at an oblique angle.
-const filtering=Math.min(4,renderer.capabilities.getMaxAnisotropy())
-for(const model of [level,gun,imp,warden,aid,vaseModel])model.traverse(mesh=>{
-  if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true
-  if(mesh.isMesh&&(model===level||model===vaseModel))mesh.geometry.computeBoundsTree()
-  if(mesh.material?.map)mesh.material.map.anisotropy=filtering
-  if(mesh.material?.normalMap)mesh.material.normalMap.anisotropy=filtering
+
+// Arena lighting, sky and drifting sparks
+scene.fog = new T.FogExp2(0xad3827, 0.028)
+scene.add(new T.HemisphereLight(0xffede5, 0xb7abc8, 1.28))
+const sun = new T.DirectionalLight(0xffad78, 3.35)
+sun.position.set(13, 25, -10)
+sun.castShadow = true
+sun.shadow.mapSize.set(1024, 1024)
+Object.assign(sun.shadow.camera, {
+  left: -17,
+  right: 17,
+  top: 17,
+  bottom: -17,
+  near: 1,
+  far: 52,
 })
-const physics=createPhysics(scene,vaseModel)
-const aim=new T.Group(),hero=warden.clone()
+sun.shadow.camera.updateProjectionMatrix()
+sun.shadow.normalBias = 0.021
+sun.shadow.bias = -0.00015
+sun.shadow.radius = 1.35
+scene.add(sun)
+const furnace = new T.PointLight(0xff410c, 60, 10)
+furnace.position.set(0, 2.8, -8.6)
+scene.add(furnace)
+const sky = new T.Mesh(
+  new T.SphereGeometry(75, 32, 24),
+  new T.ShaderMaterial({
+    side: T.BackSide,
+    vertexShader:
+      'varying float h;void main(){h=position.y/75.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:
+      'varying float h;void main(){gl_FragColor=vec4(mix(vec3(1.,.34,.075),vec3(.09,.035,.16),smoothstep(.05,.64,h)),1.);}',
+  })
+)
+scene.add(sky)
+const ash = new T.BufferGeometry()
+ash.setAttribute(
+  'position',
+  new T.Float32BufferAttribute(
+    Array.from({ length: 2100 }, (_, i) => Math.random() * 26 - (i % 3 === 1 ? 10 : 13)),
+    3
+  )
+)
+const sparks = new T.Points(ash, new T.PointsMaterial({ color: 0xff9b43, size: 0.038 }))
+scene.add(sparks)
+
+// Blender assets and collision geometry
+const loader = new GLTFLoader()
+const files = import.meta.glob('./assets/*.glb', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
+const [level, gun, imp, warden, aid, vaseModel] = await Promise.all(
+  ['Kiln', 'Volt', 'Imp', 'Warden', 'Aid', 'Vase'].map(
+    async (name) => (await loader.loadAsync(files['./assets/' + name + '.glb'])).scene
+  )
+).catch((e) => {
+  $('status').textContent = 'Level loading failed. ' + e.message
+  throw e
+})
+// Preserve etched detail on surfaces viewed at an oblique angle.
+const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+for (const model of [level, gun, imp, warden, aid, vaseModel])
+  model.traverse((mesh) => {
+    if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true
+    if (mesh.isMesh && (model === level || model === vaseModel))
+      mesh.geometry.computeBoundsTree()
+    if (mesh.material?.map) mesh.material.map.anisotropy = filtering
+    if (mesh.material?.normalMap) mesh.material.normalMap.anisotropy = filtering
+  })
+
+// The menu uses a separate Warden clone so gameplay can reset independently.
+const physics = createPhysics(scene, vaseModel)
+const aim = new T.Group(),
+  hero = warden.clone()
 rig.add(aim)
 aim.add(gun)
-aim.visible=false
-hero.position.set(1.6,2,-1)
-hero.rotation.set(.08,-.42,-.14)
+aim.visible = false
+hero.position.set(1.6, 2, -1)
+hero.rotation.set(0.08, -0.42, -0.14)
 hero.scale.setScalar(1.85)
-scene.add(level,hero)
+scene.add(level, hero)
+
+// Lamp halos and light strips
 // Additive light spill without a fullscreen bloom pass.
-const gradient=document.createElement('canvas')
-gradient.width=gradient.height=128
-const brush=gradient.getContext('2d')
-const fade=brush.createRadialGradient(64,64,0,64,64,64)
-fade.addColorStop(0,'white');fade.addColorStop(.42,'#ffffff60');fade.addColorStop(1,'#ffffff00')
-brush.fillStyle=fade;brush.fillRect(0,0,128,128)
-const soft=new T.CanvasTexture(gradient)
-function halo(parent,x,y,z,size,color){
-  const light=new T.Sprite(new T.SpriteMaterial({map:soft,color,opacity:.43,blending:T.AdditiveBlending,depthWrite:false}))
-  light.position.set(x,y,z);light.scale.setScalar(size);parent.add(light)
+const gradient = document.createElement('canvas')
+gradient.width = gradient.height = 128
+const brush = gradient.getContext('2d')
+const fade = brush.createRadialGradient(64, 64, 0, 64, 64, 64)
+fade.addColorStop(0, 'white')
+fade.addColorStop(0.42, '#ffffff60')
+fade.addColorStop(1, '#ffffff00')
+brush.fillStyle = fade
+brush.fillRect(0, 0, 128, 128)
+const soft = new T.CanvasTexture(gradient)
+
+function halo(parent, x, y, z, size, color) {
+  const light = new T.Sprite(
+    new T.SpriteMaterial({
+      map: soft,
+      color,
+      opacity: 0.43,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    })
+  )
+  light.position.set(x, y, z)
+  light.scale.setScalar(size)
+  parent.add(light)
   return light
 }
-for(const side of [-1,1]){
-  halo(hero,side*.62,-.2,.56,.64,0xff530e)
-  halo(warden,side*.62,-.2,.56,.64,0xff530e)
+for (const side of [-1, 1]) {
+  halo(hero, side * 0.62, -0.2, 0.56, 0.64, 0xff530e)
+  halo(warden, side * 0.62, -0.2, 0.56, 0.64, 0xff530e)
 }
-const riftGlow=halo(scene,0,3.5,-10.1,8,0xff3905)
+const riftGlow = halo(scene, 0, 3.5, -10.1, 8, 0xff3905)
 // One instanced draw for the strips on all four sides of each column and wall.
-const strips=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
-  map:soft,color:0xff6419,transparent:true,opacity:.67,depthWrite:false,blending:T.AdditiveBlending
-}),64)
-const strip=new T.Object3D()
-let count=0
-for(let i=0;i<4;i++){
-  const angle=i*Math.PI/2,dx=Math.sin(angle),dz=Math.cos(angle)
-  strip.rotation.y=angle
-  for(const [x,z] of cover){
-    strip.scale.set(4.2,1.15,1)
-    strip.position.set(x+1.29*dx,4.25,z+1.29*dz)
-    strip.updateMatrix();strips.setMatrixAt(count++,strip.matrix)
+const strips = new T.InstancedMesh(
+  new T.PlaneGeometry(),
+  new T.MeshBasicMaterial({
+    map: soft,
+    color: 0xff6419,
+    transparent: true,
+    opacity: 0.67,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  }),
+  64
+)
+const strip = new T.Object3D()
+let count = 0
+for (let i = 0; i < 4; i++) {
+  const angle = (i * Math.PI) / 2,
+    dx = Math.sin(angle),
+    dz = Math.cos(angle)
+  strip.rotation.y = angle
+  for (const [x, z] of cover) {
+    strip.scale.set(4.2, 1.15, 1)
+    strip.position.set(x + 1.29 * dx, 4.25, z + 1.29 * dz)
+    strip.updateMatrix()
+    strips.setMatrixAt(count++, strip.matrix)
   }
-  for(let j=-10;j<=10;j+=4){
-    strip.scale.set(4.3,1,1)
-    strip.position.set(j*dz-11.54*dx,4.6,-j*dx-11.54*dz)
-    strip.updateMatrix();strips.setMatrixAt(count++,strip.matrix)
+  for (let j = -10; j <= 10; j += 4) {
+    strip.scale.set(4.3, 1, 1)
+    strip.position.set(j * dz - 11.54 * dx, 4.6, -j * dx - 11.54 * dz)
+    strip.updateMatrix()
+    strips.setMatrixAt(count++, strip.matrix)
   }
 }
-strips.count=count
+strips.count = count
 scene.add(strips)
-const shade=new T.Mesh(new T.PlaneGeometry(2.6,2.6),new T.MeshBasicMaterial({map:soft,color:0x000000,transparent:true,opacity:.77,depthWrite:false}))
-shade.rotation.x=-Math.PI/2
-const kits=[[-2.9,2.4],[2.9,-2.4]].map(([x,z])=>{
-  const body=aid.clone()
-  body.position.set(x,.85,z)
-  halo(body,0,0,0,1.75,0x24ff66)
-  const pool=shade.clone()
-  pool.material=shade.material.clone()
+const shade = new T.Mesh(
+  new T.PlaneGeometry(2.6, 2.6),
+  new T.MeshBasicMaterial({
+    map: soft,
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.77,
+    depthWrite: false,
+  })
+)
+shade.rotation.x = -Math.PI / 2
+
+// Health kits
+// Group the model and its floor glow so both disappear on collection.
+const kits = [
+  [-2.9, 2.4],
+  [2.9, -2.4],
+].map(([x, z]) => {
+  const body = aid.clone()
+  body.position.set(x, 0.85, z)
+  halo(body, 0, 0, 0, 1.75, 0x24ff66)
+  const pool = shade.clone()
+  pool.material = shade.material.clone()
   pool.material.color.setHex(0x18ff51)
-  pool.material.blending=T.AdditiveBlending
-  pool.position.set(x,.025,z)
-  const group=new T.Group()
-  group.add(body,pool)
-  return {x,z,body,group,used:false}
+  pool.material.blending = T.AdditiveBlending
+  pool.position.set(x, 0.025, z)
+  const group = new T.Group()
+  group.add(body, pool)
+  return { x, z, body, group, used: false }
 })
-let healTime=0,gained=0
-function pickups(dt,t){
-  healTime=Math.max(0,healTime-dt)
-  for(const k of kits){
-    if(k.used)continue
-    const next=collect(k,head,hp)
-    if(next>hp){
+let healTime = 0,
+  gained = 0
+
+function pickups(dt, t) {
+  healTime = Math.max(0, healTime - dt)
+  for (const k of kits) {
+    if (k.used) continue
+    const next = collect(k, head, hp)
+    if (next > hp) {
       scene.remove(k.group)
-      renderer.shadowMap.needsUpdate=true
-      gained=next-hp;hp=next;healTime=1.2
-      sound(980,.34,.06)
+      renderer.shadowMap.needsUpdate = true
+      gained = next - hp
+      hp = next
+      healTime = 1.2
+      sound(980, 0.34, 0.06)
       continue
     }
-    k.body.position.y=.87+.085*Math.sin(2.6*t)
-    k.body.rotation.y=Math.atan2(head.x-k.x,head.z-k.z)
+    k.body.position.y = 0.87 + 0.085 * Math.sin(2.6 * t)
+    k.body.rotation.y = Math.atan2(head.x - k.x, head.z - k.z)
   }
 }
+
+// Weapon lighting and aiming dot
 // Keep light counts stable across menu, VR tracking loss and each shot.
-const flash=new T.PointLight(0x56eaff,0,5.5)
+const flash = new T.PointLight(0x56eaff, 0, 5.5)
 scene.add(flash)
-const flare=halo(aim,0,0,-.415,.28,0x40eaff)
-const core=new T.Mesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xe9ffff}))
-core.position.z=-.417
+const flare = halo(aim, 0, 0, -0.415, 0.28, 0x40eaff)
+const core = new T.Mesh(
+  new T.OctahedronGeometry(1),
+  new T.MeshBasicMaterial({ color: 0xe9ffff })
+)
+core.position.z = -0.417
 aim.add(core)
-function muzzle(intensity){
-  if(vr){
+
+function muzzle(intensity) {
+  if (vr) {
     // Keep near-field geometry dark. A steady downrange light replaces
     // the per-shot strobe when the trigger is held.
-    flare.visible=core.visible=false
-    flash.intensity=intensity
+    flare.visible = core.visible = false
+    flash.intensity = intensity
     return
   }
-  flash.intensity=18*intensity
-  flare.visible=core.visible=intensity>0
-  if(intensity>0){
-    flash.position.set(0,.075,-.48).applyMatrix4(aim.matrixWorld)
-    flare.material.opacity=intensity
-    core.scale.set(.043*intensity,.043*intensity,.098*intensity)
+  flash.intensity = 18 * intensity
+  flare.visible = core.visible = intensity > 0
+  if (intensity > 0) {
+    flash.position.set(0, 0.075, -0.48).applyMatrix4(aim.matrixWorld)
+    flare.material.opacity = intensity
+    core.scale.set(0.043 * intensity, 0.043 * intensity, 0.098 * intensity)
   }
 }
-const dot=new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0x68ffff,fog:false}))
-halo(dot,0,0,0,6,0x00eaff)
+const dot = new T.Mesh(
+  new T.SphereGeometry(1, 12, 8),
+  new T.MeshBasicMaterial({ color: 0x68ffff, fog: false })
+)
+halo(dot, 0, 0, 0, 6, 0x00eaff)
 scene.add(dot)
-dot.visible=false
-const display=document.createElement('canvas')
-display.width=1024;display.height=128
-const texture=new T.CanvasTexture(display)
-texture.colorSpace=T.SRGBColorSpace
-const panel=new T.Mesh(new T.PlaneGeometry(1.35,.169),new T.MeshBasicMaterial({map:texture,transparent:true,depthTest:false}))
-panel.renderOrder=10
-panel.visible=false
+dot.visible = false
+
+// Shared HUD
+// The desktop reads the DOM. VR displays the same text on a canvas texture.
+const display = document.createElement('canvas')
+display.width = 1024
+display.height = 128
+const texture = new T.CanvasTexture(display)
+texture.colorSpace = T.SRGBColorSpace
+const panel = new T.Mesh(
+  new T.PlaneGeometry(1.35, 0.169),
+  new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false })
+)
+panel.renderOrder = 10
+panel.visible = false
 rig.add(panel)
-let label=''
-function ui(message){
-  if(label===message)return
-  label=message
-  $('stats').textContent=message
-  const ctx=display.getContext('2d')
-  ctx.clearRect(0,0,1024,128)
-  ctx.fillStyle='#100c19ce';ctx.fillRect(0,10,1024,108)
-  ctx.fillStyle=hp<=25?'#ff6644':'#afffff'
-  ctx.font='bold 46px sans-serif';ctx.textAlign='center'
-  ctx.fillText(message,512,81,980)
-  texture.needsUpdate=true
+let label = ''
+
+function ui(message) {
+  if (label === message) return
+  label = message
+  $('stats').textContent = message
+  const ctx = display.getContext('2d')
+  ctx.clearRect(0, 0, 1024, 128)
+  ctx.fillStyle = '#100c19ce'
+  ctx.fillRect(0, 10, 1024, 108)
+  ctx.fillStyle = hp <= 25 ? '#ff6644' : '#afffff'
+  ctx.font = 'bold 46px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(message, 512, 81, 980)
+  texture.needsUpdate = true
 }
+
+// Synthesized sound effects
 let audio
-function sound(freq,duration,volume=.07){
-  if(!audio)return
-  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
-  o.type='sawtooth';o.frequency.value=freq
-  o.frequency.exponentialRampToValueAtTime(freq*.16,t+duration)
-  g.gain.value=volume;g.gain.exponentialRampToValueAtTime(.0001,t+duration)
-  o.connect(g).connect(audio.destination);o.start();o.stop(t+duration)
+
+function sound(freq, duration, volume = 0.07) {
+  if (!audio) return
+  const o = audio.createOscillator(),
+    g = audio.createGain(),
+    t = audio.currentTime
+  o.type = 'sawtooth'
+  o.frequency.value = freq
+  o.frequency.exponentialRampToValueAtTime(freq * 0.16, t + duration)
+  g.gain.value = volume
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+  o.connect(g).connect(audio.destination)
+  o.start()
+  o.stop(t + duration)
 }
-function enableAudio(){audio??=new AudioContext();audio.resume()}
-const enemies=[],shots=[],bolts=[],head=new V(),keys=new Set()
-let height=0,lift=0,jumpHeld=false
-let state='menu',hp,wave,kills,cool=0,damage=0,mouse=false,held=false,vr=false
-let waveAt=0,retryAt=0,result=''
-function clear(){
-  for(const a of [enemies,shots,bolts]){
-    for(const obj of a){scene.remove(obj);if(obj.shadowDisk)scene.remove(obj.shadowDisk)}
-    a.length=0
+
+function enableAudio() {
+  audio ??= new AudioContext()
+  audio.resume()
+}
+
+// Run and wave state
+// shots holds enemy fireballs. bolts holds player projectiles. Frame deltas
+// are seconds, while waveAt and retryAt are performance.now() deadlines in ms.
+const enemies = [],
+  shots = [],
+  bolts = [],
+  head = new V(),
+  keys = new Set()
+let height = 0,
+  lift = 0,
+  jumpHeld = false
+let state = 'menu',
+  hp,
+  wave,
+  kills,
+  cool = 0,
+  damage = 0,
+  mouse = false,
+  held = false,
+  vr = false
+let waveAt = 0,
+  retryAt = 0,
+  result = ''
+
+// Between waves, keep unused kits and the current positions of the vases.
+function clear() {
+  for (const a of [enemies, shots, bolts]) {
+    for (const obj of a) {
+      scene.remove(obj)
+      if (obj.shadowDisk) scene.remove(obj.shadowDisk)
+    }
+    a.length = 0
   }
-  dot.visible=false;muzzle(0);damage=cool=0
-  gun.position.z=0
+  dot.visible = false
+  muzzle(0)
+  damage = cool = 0
+  gun.position.z = 0
   panel.material.color.set(0xffffff)
-  if(state!=='playing')for(const k of kits)scene.remove(k.group)
+  if (state !== 'playing') for (const k of kits) scene.remove(k.group)
 }
-function queueWave(){
+
+function queueWave() {
   clear()
   wave++
-  hp=Math.min(100,hp+25)
-  waveAt=performance.now()+5000
+  hp = Math.min(100, hp + 25)
+  waveAt = performance.now() + 5000
   showStats()
 }
-function showStats(){
-  const remaining=Math.max(1,Math.ceil((waveAt-performance.now())/1000))
-  const status=waveAt?'STARTS IN '+remaining+'s':healTime?'HEALTH +'+gained:'KILLS '+kills
-  ui('HP '+hp+'    /    WAVE '+wave+' of 3    /    '+status)
+
+function showStats() {
+  const remaining = Math.max(1, Math.ceil((waveAt - performance.now()) / 1000))
+  const status = waveAt
+    ? 'STARTS IN ' + remaining + 's'
+    : healTime
+      ? 'HEALTH +' + gained
+      : 'KILLS ' + kills
+  ui('HP ' + hp + '    /    WAVE ' + wave + ' of 3    /    ' + status)
 }
-function spawn(){
-  waveAt=0
-  const spots=spawnSites(head,wave)
-  for(let i=0;i<spots.length;i++){
-    const heavy=i<wave-1
-    const e=(heavy?warden:imp).clone()
-    const [x,z]=spots[i]
-    e.position.set(x,1.6,z)
-    e.scale.setScalar(heavy?1.4:1)
-    e.userData={heavy,hp:heavy?5:2,timer:3.8+i*.85,phase:i}
-    e.shadowDisk=shade.clone()
-    e.shadowDisk.position.set(x,.023,z)
-    scene.add(e,e.shadowDisk);enemies.push(e)
+
+// Pick spawn sites after the countdown because the player can move during it.
+function spawn() {
+  waveAt = 0
+  const spots = spawnSites(head, wave)
+  for (let i = 0; i < spots.length; i++) {
+    const heavy = i < wave - 1
+    const e = (heavy ? warden : imp).clone()
+    const [x, z] = spots[i]
+    e.position.set(x, 1.6, z)
+    e.scale.setScalar(heavy ? 1.4 : 1)
+    e.userData = { heavy, hp: heavy ? 5 : 2, timer: 3.8 + i * 0.85, phase: i }
+    e.shadowDisk = shade.clone()
+    e.shadowDisk.position.set(x, 0.023, z)
+    scene.add(e, e.shadowDisk)
+    enemies.push(e)
   }
-  sound(140,.5)
+  sound(140, 0.5)
 }
-function start(local){
+
+// Starting a run resets the arena. In VR, compensate for the tracked head offset.
+function start(local) {
   clear()
-  $('menu').hidden=true;$('hud').hidden=vr
-  hero.visible=false
-  rig.position.set(0,0,7);rig.rotation.set(0,0,0)
-  height=lift=0;jumpHeld=false
+  $('menu').hidden = true
+  $('hud').hidden = vr
+  hero.visible = false
+  rig.position.set(0, 0, 7)
+  rig.rotation.set(0, 0, 0)
+  height = lift = 0
+  jumpHeld = false
   physics.reset()
-  camera.position.set(0,1.65,0);camera.rotation.set(0,0,0,'YXZ')
-  head.copy(rig.position);head.y=1.65
-  if(local){rig.position.x-=local.x;rig.position.z-=local.z}
-  healTime=0
-  hp=100;wave=kills=0;state='playing'
-  for(const kit of kits){
-    kit.used=false
+  camera.position.set(0, 1.65, 0)
+  camera.rotation.set(0, 0, 0, 'YXZ')
+  head.copy(rig.position)
+  head.y = 1.65
+  if (local) {
+    rig.position.x -= local.x
+    rig.position.z -= local.z
+  }
+  healTime = 0
+  hp = 100
+  wave = kills = 0
+  state = 'playing'
+  for (const kit of kits) {
+    kit.used = false
     scene.add(kit.group)
   }
   queueWave()
 }
-function menu(){
-  state='menu';clear();keys.clear();mouse=false
-  hero.visible=true;panel.visible=aim.visible=false
-  $('menu').hidden=false;$('hud').hidden=true
-  rig.position.set(0,0,0);rig.rotation.set(0,0,0)
-  camera.position.set(0,1.8,5);camera.rotation.set(.05,0,0,'YXZ')
-  camera.fov=52;camera.updateProjectionMatrix()
-  $('play').disabled=false
-  $('play').textContent='PLAY DESKTOP  ↗'
-}
-menu()
-function finish(win){
-  state='over';retryAt=performance.now()+800
+
+function menu() {
+  state = 'menu'
   clear()
-  result=(win?'RIFT SEALED':'YOU FELL')+'  /  '+kills+' KILLS  /  '+(vr?'Trigger':'Click')+' to retry'
-  ui(result)
-  sound(win?760:88,.9)
-}
-$('play').onclick=()=>{
-  enableAudio();start()
-  camera.fov=72;camera.updateProjectionMatrix()
-  renderer.domElement.requestPointerLock()?.catch(()=>{})
-}
-renderer.domElement.onclick=()=>{if(!vr&&state!=='menu'&&!document.pointerLockElement)renderer.domElement.requestPointerLock()}
-document.onpointerlockchange=()=>{if(!vr&&!document.pointerLockElement&&state!=='menu')menu()}
-window.onkeydown=e=>{keys.add(e.code);if(e.code==='Escape'&&!vr)menu()}
-window.onkeyup=e=>keys.delete(e.code)
-window.onblur=()=>{mouse=false;keys.clear()}
-window.onmousedown=e=>{if(e.button===0)mouse=true}
-window.onmouseup=()=>mouse=false
-window.onmousemove=e=>{
-  if(!vr&&state!=='menu'&&document.pointerLockElement){
-    camera.rotation.y-=e.movementX*.002
-    camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-e.movementY*.002,-1.45,1.45)
-  }
-}
-const supported=await navigator.xr?.isSessionSupported('immersive-vr').catch(()=>false)
-$('vr').disabled=!supported
-$('vr').textContent=supported?'ENTER VR':'VR UNAVAILABLE'
-if(!supported){
-  $('status').textContent='For VR, open in Quest Browser over HTTPS or localhost.'
-  $('layout').textContent='DESKTOP'
-  $('controls').textContent='WASD  Move   /   Mouse  Aim   /   Click  Fire   /   Space  Jump   /   Esc  Menu'
-}
-$('vr').onclick=async()=>{
-  try{
-    enableAudio()
-    const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
-    session.addEventListener('end',()=>{vr=false;menu()},{once:true})
-    await renderer.xr.setSession(session)
-    vr=true;state='ready';clear();held=true
-    hero.visible=false
-    $('menu').hidden=true
-  }catch(e){$('status').textContent=e.message}
+  keys.clear()
+  mouse = false
+  hero.visible = true
+  panel.visible = aim.visible = false
+  $('menu').hidden = false
+  $('hud').hidden = true
+  rig.position.set(0, 0, 0)
+  rig.rotation.set(0, 0, 0)
+  camera.position.set(0, 1.8, 5)
+  camera.rotation.set(0.05, 0, 0, 'YXZ')
+  camera.fov = 52
+  camera.updateProjectionMatrix()
+  $('play').disabled = false
+  $('play').textContent = 'PLAY DESKTOP  ↗'
 }
 
-function blocked(p,r){
-  return Math.max(Math.abs(p.x),Math.abs(p.z))>11.2-r||
-    cover.some(([x,z])=>Math.abs(p.x-x)<1.3+r&&Math.abs(p.z-z)<1.3+r)
+menu()
+
+function finish(win) {
+  state = 'over'
+  retryAt = performance.now() + 800
+  clear()
+  result =
+    (win ? 'RIFT SEALED' : 'YOU FELL') +
+    '  /  ' +
+    kills +
+    ' KILLS  /  ' +
+    (vr ? 'Trigger' : 'Click') +
+    ' to retry'
+  ui(result)
+  sound(win ? 760 : 88, 0.9)
 }
-function slide(p,delta,r){
-  for(const axis of ['x','z']){
-    const prev=p[axis]
-    p[axis]+=delta[axis]
-    if(blocked(p,r))p[axis]=prev
+
+// Desktop controls and pointer lock
+$('play').onclick = () => {
+  enableAudio()
+  start()
+  camera.fov = 72
+  camera.updateProjectionMatrix()
+  renderer.domElement.requestPointerLock()?.catch(() => {})
+}
+renderer.domElement.onclick = () => {
+  if (!vr && state !== 'menu' && !document.pointerLockElement)
+    renderer.domElement.requestPointerLock()
+}
+document.onpointerlockchange = () => {
+  if (!vr && !document.pointerLockElement && state !== 'menu') menu()
+}
+window.onkeydown = (e) => {
+  keys.add(e.code)
+  if (e.code === 'Escape' && !vr) menu()
+}
+window.onkeyup = (e) => keys.delete(e.code)
+window.onblur = () => {
+  mouse = false
+  keys.clear()
+}
+window.onmousedown = (e) => {
+  if (e.button === 0) mouse = true
+}
+window.onmouseup = () => (mouse = false)
+window.onmousemove = (e) => {
+  if (!vr && state !== 'menu' && document.pointerLockElement) {
+    camera.rotation.y -= e.movementX * 0.002
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - e.movementY * 0.002, -1.45, 1.45)
   }
 }
-const ray=new T.Raycaster(),barrel=new V(),direction=new V(),target=new V()
-ray.camera=camera
-ray.firstHitOnly=true
-let wallDistance=0
-function movingHit(origin,dir,range,propsOnly=false){
-  ray.set(origin,dir)
-  ray.far=range
-  const hits=ray.intersectObjects(physics.vases)
-  if(!propsOnly)ray.intersectObjects(enemies,true,hits)
-  return hits.find(h=>h.object.isMesh)
+
+// Quest session setup
+const supported = await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false)
+$('vr').disabled = !supported
+$('vr').textContent = supported ? 'ENTER VR' : 'VR UNAVAILABLE'
+if (!supported) {
+  $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
+  $('layout').textContent = 'DESKTOP'
+  $('controls').textContent =
+    'WASD  Move   /   Mouse  Aim   /   Click  Fire   /   Space  Jump   /   Esc  Menu'
 }
-function wallHit(origin,dir){
-  ray.set(origin,dir)
-  ray.far=36
-  return ray.intersectObject(level)[0]?.distance??36
+$('vr').onclick = async () => {
+  try {
+    enableAudio()
+    const session = await navigator.xr.requestSession('immersive-vr', {
+      requiredFeatures: ['local-floor'],
+    })
+    session.addEventListener(
+      'end',
+      () => {
+        vr = false
+        menu()
+      },
+      { once: true }
+    )
+    await renderer.xr.setSession(session)
+    vr = true
+    state = 'ready'
+    clear()
+    held = true
+    hero.visible = false
+    $('menu').hidden = true
+  } catch (e) {
+    $('status').textContent = e.message
+  }
 }
-function sight(){
-  barrel.set(0,0,-.36).applyMatrix4(aim.matrixWorld)
-  if(vr)aim.getWorldDirection(direction).negate()
+
+// Horizontal movement and cover
+// Resolve X and Z separately so the player can slide along walls.
+function blocked(p, r) {
+  return (
+    Math.max(Math.abs(p.x), Math.abs(p.z)) > 11.2 - r ||
+    cover.some(([x, z]) => Math.abs(p.x - x) < 1.3 + r && Math.abs(p.z - z) < 1.3 + r)
+  )
+}
+
+function slide(p, delta, r) {
+  for (const axis of ['x', 'z']) {
+    const prev = p[axis]
+    p[axis] += delta[axis]
+    if (blocked(p, r)) p[axis] = prev
+  }
+}
+
+// Aiming and hit detection
+// Reuse the raycaster. Each query sets its own origin, direction and range.
+const ray = new T.Raycaster(),
+  barrel = new V(),
+  direction = new V(),
+  target = new V()
+ray.camera = camera
+ray.firstHitOnly = true
+let wallDistance = 0
+
+function movingHit(origin, dir, range, propsOnly = false) {
+  ray.set(origin, dir)
+  ray.far = range
+  const hits = ray.intersectObjects(physics.vases)
+  if (!propsOnly) ray.intersectObjects(enemies, true, hits)
+  return hits.find((h) => h.object.isMesh)
+}
+
+function wallHit(origin, dir) {
+  ray.set(origin, dir)
+  ray.far = 36
+  return ray.intersectObject(level)[0]?.distance ?? 36
+}
+
+// The dot marks the first surface along the aim ray. A moving target may
+// leave the line of fire before the projectile reaches it.
+function sight() {
+  barrel.set(0, 0, -0.36).applyMatrix4(aim.matrixWorld)
+  if (vr) aim.getWorldDirection(direction).negate()
   else camera.getWorldDirection(direction)
-  const origin=vr?barrel:head
-  wallDistance=wallHit(origin,direction)
-  const hit=movingHit(origin,direction,wallDistance)
-  const range=hit?.distance??wallDistance
-  target.copy(origin).addScaledVector(direction,range)
+  const origin = vr ? barrel : head
+  wallDistance = wallHit(origin, direction)
+  const hit = movingHit(origin, direction, wallDistance)
+  const range = hit?.distance ?? wallDistance
+  target.copy(origin).addScaledVector(direction, range)
   // Desktop shots converge from the screen gun to the center of the view.
-  if(!vr)direction.subVectors(target,barrel).normalize()
-  const distance=head.distanceTo(target)
-  dot.visible=!vr||distance>.65
-  dot.scale.setScalar(distance*(vr?.0045:.007))
-  dot.position.copy(target).lerp(head,.0075)
+  if (!vr) direction.subVectors(target, barrel).normalize()
+  const distance = head.distanceTo(target)
+  dot.visible = !vr || distance > 0.65
+  dot.scale.setScalar(distance * (vr ? 0.0045 : 0.007))
+  dot.position.copy(target).lerp(head, 0.0075)
 }
-const plasma=new T.Mesh(new T.IcosahedronGeometry(.067,1),new T.MeshBasicMaterial({color:0xd9ffff}))
-const glow=halo(plasma,0,0,0,.68,0x00eeff)
-glow.material.opacity=1
-const tail=new T.Mesh(new T.ConeGeometry(.053,.44,8),new T.MeshBasicMaterial({color:0x13e4ff,transparent:true,opacity:.72,depthWrite:false}))
-tail.rotation.x=Math.PI/2
-tail.position.z=.22
+
+// Player projectiles
+const plasma = new T.Mesh(
+  new T.IcosahedronGeometry(0.067, 1),
+  new T.MeshBasicMaterial({ color: 0xd9ffff })
+)
+const glow = halo(plasma, 0, 0, 0, 0.68, 0x00eeff)
+glow.material.opacity = 1
+const tail = new T.Mesh(
+  new T.ConeGeometry(0.053, 0.44, 8),
+  new T.MeshBasicMaterial({
+    color: 0x13e4ff,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  })
+)
+tail.rotation.x = Math.PI / 2
+tail.position.z = 0.22
 plasma.add(tail)
-const boltPool=[]
-function fire(){
-  cool=.145;sound(290,.14)
-  const bolt=boltPool.pop()??plasma.clone()
+const boltPool = []
+
+function fire() {
+  cool = 0.145
+  sound(290, 0.14)
+  const bolt = boltPool.pop() ?? plasma.clone()
   bolt.position.copy(barrel)
-  bolt.quaternion.setFromUnitVectors(back,direction)
-  bolt.travel??=new V()
+  bolt.quaternion.setFromUnitVectors(back, direction)
+  bolt.travel ??= new V()
   bolt.travel.copy(direction)
   // Static geometry is tested once. Only moving targets need per-frame checks.
-  bolt.remaining=vr?wallDistance:wallHit(barrel,direction)
+  bolt.remaining = vr ? wallDistance : wallHit(barrel, direction)
   bolts.push(bolt)
   scene.add(bolt)
 }
-const back=new V(0,0,-1)
-function advanceBolts(dt){
-  for(let i=bolts.length-1;i>=0;i--){
-    const bolt=bolts[i]
-    const step=Math.min(bolt.remaining,dt*24)
-    const hit=movingHit(bolt.position,bolt.travel,step)
-    bolt.position.addScaledVector(bolt.travel,step)
-    bolt.remaining-=step
-    bolt.scale.setScalar(vr?T.MathUtils.smoothstep(head.distanceTo(bolt.position),.95,1.8):1)
-    if(hit){
-      let obj=hit.object
-      while(obj.parent!==scene)obj=obj.parent
-      if(physics.strike(obj,hit.point,bolt.travel)){
-        sound(810,.16)
-      }else{
-        sound(570,.08)
-        obj.scale.multiplyScalar(.96)
-        if(--obj.userData.hp===0){
-          sound(170,.35);kills++
-          scene.remove(obj,obj.shadowDisk);enemies.splice(enemies.indexOf(obj),1)
+const back = new V(0, 0, -1)
+
+// Sweep the entire distance traveled this frame to catch thin targets.
+// Iterate backwards so removing a spent bolt leaves the remaining indices valid.
+function advanceBolts(dt) {
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const bolt = bolts[i]
+    const step = Math.min(bolt.remaining, dt * 24)
+    const hit = movingHit(bolt.position, bolt.travel, step)
+    bolt.position.addScaledVector(bolt.travel, step)
+    bolt.remaining -= step
+    bolt.scale.setScalar(
+      vr ? T.MathUtils.smoothstep(head.distanceTo(bolt.position), 0.95, 1.8) : 1
+    )
+    if (hit) {
+      let obj = hit.object
+      while (obj.parent !== scene) obj = obj.parent
+      if (physics.strike(obj, hit.point, bolt.travel)) {
+        sound(810, 0.16)
+      } else {
+        sound(570, 0.08)
+        obj.scale.multiplyScalar(0.96)
+        if (--obj.userData.hp === 0) {
+          sound(170, 0.35)
+          kills++
+          scene.remove(obj, obj.shadowDisk)
+          enemies.splice(enemies.indexOf(obj), 1)
         }
       }
     }
-    if(hit||bolt.remaining<=0){
-      scene.remove(bolt);bolts.splice(i,1);boltPool.push(bolt)
+    if (hit || bolt.remaining <= 0) {
+      scene.remove(bolt)
+      bolts.splice(i, 1)
+      boltPool.push(bolt)
     }
   }
 }
-const orb=new T.Mesh(new T.IcosahedronGeometry(.16,1),new T.MeshBasicMaterial({color:0xffdf55}))
-orb.add(new T.Mesh(new T.IcosahedronGeometry(.24,1),new T.MeshBasicMaterial({color:0xff2800,transparent:true,opacity:.58})))
-halo(orb,0,0,0,1.3,0xff5010)
-function hurt(n){
-  if(damage>0)return
-  hp-=n;damage=.85;sound(94,.25)
+
+// Enemy movement, attacks and damage
+const orb = new T.Mesh(
+  new T.IcosahedronGeometry(0.16, 1),
+  new T.MeshBasicMaterial({ color: 0xffdf55 })
+)
+orb.add(
+  new T.Mesh(
+    new T.IcosahedronGeometry(0.24, 1),
+    new T.MeshBasicMaterial({ color: 0xff2800, transparent: true, opacity: 0.58 })
+  )
+)
+halo(orb, 0, 0, 0, 1.3, 0xff5010)
+
+function hurt(n) {
+  if (damage > 0) return
+  hp -= n
+  damage = 0.85
+  sound(94, 0.25)
 }
-function combat(dt,t){
-  for(const e of enemies){
-    const d=e.userData
-    e.position.y=1.55+.28*Math.sin(t*2+d.phase)
+
+function combat(dt, t) {
+  for (const e of enemies) {
+    const d = e.userData
+    e.position.y = 1.55 + 0.28 * Math.sin(t * 2 + d.phase)
     e.lookAt(head)
-    const v=head.clone().sub(e.position),dist=v.length()
-    if(dist<1.15)hurt(6)
-    if(dist>(d.heavy?6:2.6)){
-      v.y=0;v.normalize().multiplyScalar(dt*(d.heavy?.46:.68))
-      const pos=e.position.clone()
-      slide(e.position,v,.48)
-      if(pos.distanceToSquared(e.position)<1e-10)slide(e.position,v.applyAxisAngle(up,Math.PI/2),.48)
+    const v = head.clone().sub(e.position),
+      dist = v.length()
+    if (dist < 1.15) hurt(6)
+    if (dist > (d.heavy ? 6 : 2.6)) {
+      v.y = 0
+      v.normalize().multiplyScalar(dt * (d.heavy ? 0.46 : 0.68))
+      const pos = e.position.clone()
+      slide(e.position, v, 0.48)
+      if (pos.distanceToSquared(e.position) < 1e-10)
+        slide(e.position, v.applyAxisAngle(up, Math.PI / 2), 0.48)
     }
-    e.shadowDisk.position.set(e.position.x,.023,e.position.z)
-    if((d.timer-=dt)<=0){
-      const shot=orb.clone()
+    e.shadowDisk.position.set(e.position.x, 0.023, e.position.z)
+    if ((d.timer -= dt) <= 0) {
+      const shot = orb.clone()
       shot.position.copy(e.position)
-      shot.userData.velocity=head.clone().sub(e.position).setLength(d.heavy?3:2.35)
-      scene.add(shot);shots.push(shot)
-      d.timer=d.heavy?5.8:7.5
-      sound(420,.22,.022)
+      shot.userData.velocity = head
+        .clone()
+        .sub(e.position)
+        .setLength(d.heavy ? 3 : 2.35)
+      scene.add(shot)
+      shots.push(shot)
+      d.timer = d.heavy ? 5.8 : 7.5
+      sound(420, 0.22, 0.022)
     }
   }
-  for(const e of enemies)e.updateMatrixWorld(true)
+
+  // Raycasts need the new enemy transforms before Three.js renders the frame.
+  for (const e of enemies) e.updateMatrixWorld(true)
   advanceBolts(dt)
-  for(let i=shots.length-1;i>=0;i--){
-    const s=shots[i]
-    const velocity=s.userData.velocity
-    const impact=movingHit(s.position,velocity.clone().normalize(),velocity.length()*dt,true)
-    if(impact){
-      let obj=impact.object
-      while(obj.parent!==scene)obj=obj.parent
-      physics.strike(obj,impact.point,velocity,.65)
-      scene.remove(s);shots.splice(i,1)
+
+  // Enemy fireballs can hit a vase before reaching the player.
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i]
+    const velocity = s.userData.velocity
+    const impact = movingHit(
+      s.position,
+      velocity.clone().normalize(),
+      velocity.length() * dt,
+      true
+    )
+    if (impact) {
+      let obj = impact.object
+      while (obj.parent !== scene) obj = obj.parent
+      physics.strike(obj, impact.point, velocity, 0.65)
+      scene.remove(s)
+      shots.splice(i, 1)
       continue
     }
-    s.position.addScaledVector(s.userData.velocity,dt)
-    const contact=s.position.distanceTo(head)<.49
-    if(contact)hurt(7)
-    if(contact||blocked(s.position,.1)||s.position.y<0||s.position.y>8){
-      scene.remove(s);shots.splice(i,1)
+    s.position.addScaledVector(s.userData.velocity, dt)
+    const contact = s.position.distanceTo(head) < 0.49
+    if (contact) hurt(7)
+    if (contact || blocked(s.position, 0.1) || s.position.y < 0 || s.position.y > 8) {
+      scene.remove(s)
+      shots.splice(i, 1)
     }
   }
-  if(hp<=0)return finish(false)
-  pickups(dt,t)
-  if(!enemies.length){
-    if(wave===3)return finish(true)
+  if (hp <= 0) return finish(false)
+  pickups(dt, t)
+  if (!enemies.length) {
+    if (wave === 3) return finish(true)
     return queueWave()
   }
   showStats()
 }
-function update(dt,t,frame){
-  let controls,local=camera.position.clone(),q=camera.quaternion.clone()
-  if(vr){
-    if(!frame)return
-    const ref=renderer.xr.getReferenceSpace(),view=frame.getViewerPose(ref)
-    if(!view)return
-    local.copy(view.transform.position);q.copy(view.transform.orientation)
-    panel.visible=true;panel.quaternion.copy(q)
-    panel.position.set(0,state==='ready'?-.22:-.58,-1.55).applyQuaternion(q).add(local)
-    const source=Array.from(frame.session.inputSources).find(s=>s.handedness==='right'&&s.gamepad&&!s.hand)
-    const pose=source&&frame.getPose(source.targetRaySpace,ref)
-    aim.visible=!!pose
-    if(!pose){muzzle(0);dot.visible=false;ui('Connect right controller');return}
-    aim.position.copy(pose.transform.position);aim.quaternion.copy(pose.transform.orientation)
-    controls=readRight(source)
-    if(state==='ready'){
-      ui('Stick moves  /  Grip turns  /  A jumps  /  Trigger starts')
-      if(controls.fire&&!held)start(local)
-      held=controls.fire;return
+
+// Per-frame input and movement
+// Both control paths produce the same inputs and a local head pose.
+function update(dt, t, frame) {
+  let controls,
+    local = camera.position.clone(),
+    q = camera.quaternion.clone()
+  if (vr) {
+    if (!frame) return
+    const ref = renderer.xr.getReferenceSpace(),
+      view = frame.getViewerPose(ref)
+    if (!view) return
+    local.copy(view.transform.position)
+    q.copy(view.transform.orientation)
+    panel.visible = true
+    panel.quaternion.copy(q)
+    panel.position
+      .set(0, state === 'ready' ? -0.22 : -0.58, -1.55)
+      .applyQuaternion(q)
+      .add(local)
+    const source = Array.from(frame.session.inputSources).find(
+      (s) => s.handedness === 'right' && s.gamepad && !s.hand
+    )
+    const pose = source && frame.getPose(source.targetRaySpace, ref)
+    aim.visible = !!pose
+    if (!pose) {
+      muzzle(0)
+      dot.visible = false
+      ui('Connect right controller')
+      return
     }
-  }else{
-    controls={x:+keys.has('KeyD')-keys.has('KeyA'),y:+keys.has('KeyS')-keys.has('KeyW'),grip:keys.has('ShiftLeft'),fire:mouse,jump:keys.has('Space')}
-    aim.visible=true
-    aim.position.set(.19,-.19,-.29).applyQuaternion(q).add(local)
-    aim.quaternion.copy(q).multiply(new T.Quaternion().setFromEuler(new T.Euler(.12,.12,0)))
+    aim.position.copy(pose.transform.position)
+    aim.quaternion.copy(pose.transform.orientation)
+    controls = readRight(source)
+    if (state === 'ready') {
+      ui('Stick moves  /  Grip turns  /  A jumps  /  Trigger starts')
+      if (controls.fire && !held) start(local)
+      held = controls.fire
+      return
+    }
+  } else {
+    controls = {
+      x: +keys.has('KeyD') - keys.has('KeyA'),
+      y: +keys.has('KeyS') - keys.has('KeyW'),
+      grip: keys.has('ShiftLeft'),
+      fire: mouse,
+      jump: keys.has('Space'),
+    }
+    aim.visible = true
+    aim.position.set(0.19, -0.19, -0.29).applyQuaternion(q).add(local)
+    aim.quaternion
+      .copy(q)
+      .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.12, 0.12, 0)))
   }
-  const pressed=controls.fire&&!held
-  held=controls.fire
-  if(state==='over'&&pressed&&performance.now()>=retryAt){
-    start(vr?local:undefined)
+
+  // Require a fresh trigger press so holding fire cannot restart a finished run.
+  const pressed = controls.fire && !held
+  held = controls.fire
+  if (state === 'over' && pressed && performance.now() >= retryAt) {
+    start(vr ? local : undefined)
     return
   }
-  const {side,advance,turn}=motion(controls)
+
+  // Speeds are in meters per second and turning is in radians per second.
+  const { side, advance, turn } = motion(controls)
   // Lift the whole rig, preserving room-scale head and controller offsets.
-  if(controls.jump&&!jumpHeld&&height===0)lift=4.2
-  jumpHeld=controls.jump
-  height=Math.max(0,height+lift*dt-6*dt*dt)
-  lift=height>0?lift-12*dt:0
-  rig.position.y=height
+  if (controls.jump && !jumpHeld && height === 0) lift = 4.2
+  jumpHeld = controls.jump
+  height = Math.max(0, height + lift * dt - 6 * dt * dt)
+  lift = height > 0 ? lift - 12 * dt : 0
+  rig.position.y = height
   // Rotate about the tracked head, even when standing off the room origin.
   head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
-  rig.rotation.y+=turn*dt
-  const offset=local.applyQuaternion(rig.quaternion)
-  const forward=new V(0,0,-1).applyQuaternion(q).applyQuaternion(rig.quaternion)
-  forward.y=0;forward.normalize()
-  const delta=new V().crossVectors(forward,up).multiplyScalar(side).addScaledVector(forward,advance)
-  slide(head,delta.multiplyScalar(dt),.28)
+  rig.rotation.y += turn * dt
+  const offset = local.applyQuaternion(rig.quaternion)
+  const forward = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
+  forward.y = 0
+  forward.normalize()
+  const delta = new V()
+    .crossVectors(forward, up)
+    .multiplyScalar(side)
+    .addScaledVector(forward, advance)
+  slide(head, delta.multiplyScalar(dt), 0.28)
   rig.position.copy(head).sub(offset)
   rig.updateMatrixWorld(true)
-  physics.step(dt,t,head,height)
-  if(state==='over'){ui(result);return}
+  physics.step(dt, t, head, height)
+
+  // Keep movement and Havok active after the match, but stop combat.
+  if (state === 'over') {
+    ui(result)
+    return
+  }
   sight()
-  if(waveAt){
-    if(performance.now()<waveAt){
-      pickups(dt,t)
+  if (waveAt) {
+    if (performance.now() < waveAt) {
+      pickups(dt, t)
       showStats()
       return
     }
     spawn()
     // Newly added meshes need world transforms before the first raycast.
-    for(const enemy of enemies)enemy.updateMatrixWorld(true)
+    for (const enemy of enemies) enemy.updateMatrixWorld(true)
   }
-  cool-=dt;damage=Math.max(0,damage-dt)
-  if(controls.fire&&cool<=0)fire()
-  if(vr){
-    flash.position.set(0,0,-1.3).applyMatrix4(aim.matrixWorld)
-    const distance=flash.position.distanceTo(head)
-    const intensity=controls.fire?3*T.MathUtils.smoothstep(distance,.9,1.35):0
-    muzzle(T.MathUtils.damp(flash.intensity,intensity,12,dt))
-    gun.position.z=Math.max(0,cool)*.045
-  }else{
-    muzzle(Math.max(0,(cool-.045)/.1)**2)
-    gun.position.z=Math.max(0,cool)*.24
+
+  // Weapon cooldown, recoil and damage feedback
+  cool -= dt
+  damage = Math.max(0, damage - dt)
+  if (controls.fire && cool <= 0) fire()
+  if (vr) {
+    flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
+    const distance = flash.position.distanceTo(head)
+    const intensity = controls.fire ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
+    muzzle(T.MathUtils.damp(flash.intensity, intensity, 12, dt))
+    gun.position.z = Math.max(0, cool) * 0.045
+  } else {
+    muzzle(Math.max(0, (cool - 0.045) / 0.1) ** 2)
+    gun.position.z = Math.max(0, cool) * 0.24
   }
-  panel.material.color.set(damage>.22?0xff4433:0xffffff)
-  combat(dt,t)
+  panel.material.color.set(damage > 0.22 ? 0xff4433 : 0xffffff)
+  combat(dt, t)
 }
-let last=0,nextShadow=0
-renderer.setAnimationLoop((ms,frame)=>{
-  const t=ms*.001,dt=Math.min(.05,Math.max(0,t-last));last=t
-  sparks.position.y=(t*.45)%10-5
-  const pulse=.5+.36*Math.sin(t*2.7)+.14*Math.sin(t*8)
-  furnace.intensity=58+36*pulse
-  riftGlow.material.opacity=.29+.21*pulse
-  strips.material.opacity=.62+.16*pulse
-  if(t>=nextShadow){
-    renderer.shadowMap.needsUpdate=true
-    nextShadow=t+(vr?1/24:1/40)
+
+// Render loop
+// Cap the simulation step after slow frames. Shadows update on a separate
+// schedule to limit the cost of rendering the arena in VR.
+let last = 0,
+  nextShadow = 0
+renderer.setAnimationLoop((ms, frame) => {
+  const t = ms * 0.001,
+    dt = Math.min(0.05, Math.max(0, t - last))
+  last = t
+  sparks.position.y = ((t * 0.45) % 10) - 5
+  const pulse = 0.5 + 0.36 * Math.sin(t * 2.7) + 0.14 * Math.sin(t * 8)
+  furnace.intensity = 58 + 36 * pulse
+  riftGlow.material.opacity = 0.29 + 0.21 * pulse
+  strips.material.opacity = 0.62 + 0.16 * pulse
+  if (t >= nextShadow) {
+    renderer.shadowMap.needsUpdate = true
+    nextShadow = t + (vr ? 1 / 24 : 1 / 40)
   }
-  if(state==='menu'){
-    hero.position.y=2+Math.sin(t*1.6)*.12
-    hero.rotation.y=-.42+.1*Math.sin(t)
-  }else update(dt,t,frame)
-  $('hit').style.opacity=vr?0:Math.min(.8,damage)
-  renderer.render(scene,camera)
+  if (state === 'menu') {
+    hero.position.y = 2 + Math.sin(t * 1.6) * 0.12
+    hero.rotation.y = -0.42 + 0.1 * Math.sin(t)
+  } else update(dt, t, frame)
+  $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
+  renderer.render(scene, camera)
 })

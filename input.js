@@ -1,24 +1,37 @@
-import {StatefulGamepad,loadInputProfile} from '@iwsdk/xr-input'
+import { StatefulGamepad, loadInputProfile } from '@iwsdk/xr-input'
 let pad
-export function readRight(source){
-  if(source!==pad?.inputSource){
-    try {pad=new StatefulGamepad(loadInputProfile(source))}
-    catch {pad={inputSource:source}}
+
+// A reconnect can replace the input source. Rebuild the SDK wrapper only
+// when that happens, with raw WebXR values as a fallback.
+export function readRight(source) {
+  if (source !== pad?.inputSource) {
+    try {
+      pad = new StatefulGamepad(loadInputProfile(source))
+    } catch {
+      pad = { inputSource: source }
+    }
   }
   pad.update?.()
-  const {axes,buttons}=source.gamepad
-  const stick=pad.getAxesValues?.('xr-standard-thumbstick')
+  const { axes, buttons } = source.gamepad
+  const stick = pad.getAxesValues?.('xr-standard-thumbstick')
   return {
-    x:stick?.x ?? axes.at(-2) ?? 0,
-    y:stick?.y ?? axes.at(-1) ?? 0,
-    grip:(pad.getButtonValue?.('xr-standard-squeeze') ?? buttons[1]?.value)>.45,
-    jump:!!(pad.getButtonPressed?.('a-button') || buttons[4]?.pressed),
-    fire:(pad.getButtonValue?.('xr-standard-trigger') ?? buttons[0]?.value)>.35
+    x: stick?.x ?? axes.at(-2) ?? 0,
+    y: stick?.y ?? axes.at(-1) ?? 0,
+    grip: (pad.getButtonValue?.('xr-standard-squeeze') ?? buttons[1]?.value) > 0.45,
+    jump: !!(pad.getButtonPressed?.('a-button') || buttons[4]?.pressed),
+    fire: (pad.getButtonValue?.('xr-standard-trigger') ?? buttons[0]?.value) > 0.35,
   }
 }
-function dead(v){return Math.sign(v)*Math.max(0,Math.abs(v)-.15)/.85}
-export function motion({x,y,grip}){
-  const strafe=grip?0:dead(x), forward=-dead(y)
-  const scale=3.7/Math.max(1,Math.hypot(strafe,forward))
-  return {side:strafe*scale,advance:forward*scale,turn:grip?-dead(x)*1.65:0}
+
+// Ignore the inner 15% of each axis and rescale the remaining travel with its sign.
+function dead(v) {
+  return (Math.sign(v) * Math.max(0, Math.abs(v) - 0.15)) / 0.85
+}
+
+// Grip redirects horizontal input to yaw. Cap diagonal movement at 3.7 m/s.
+export function motion({ x, y, grip }) {
+  const strafe = grip ? 0 : dead(x),
+    forward = -dead(y)
+  const scale = 3.7 / Math.max(1, Math.hypot(strafe, forward))
+  return { side: strafe * scale, advance: forward * scale, turn: grip ? -dead(x) * 1.65 : 0 }
 }
