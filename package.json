@@ -15,6 +15,7 @@
     "dev": "vite",
     "quest": "vite preview --mode quest --host 0.0.0.0",
     "test": "node check.js && node check-rounds.js",
-    "build": "vite build"
+    "build": "vite build",
+    "build:pages": "vite build --mode pages --base ./ --outDir dist-pages"
   }
 }

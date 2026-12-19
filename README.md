@@ -4,7 +4,11 @@ An original single-player arena FPS for a right Quest Touch controller. Three.js
 
 ![Riftburn arena with enemies, health kits and physics-enabled vases](arena.png)
 
-## First run
+## Play on Quest
+
+Open [Riftburn on GitHub Pages](https://ylesnevski.github.io/riftburn/) in Quest Browser, choose **Enter VR**, then release and pull the right trigger. The game runs directly in the browser. You can turn off your PC.
+
+## Local setup
 
 Install Node.js 24 with npm, then run these commands from the project directory.
 
@@ -38,6 +42,8 @@ The Meta IWSDK PhysicsSystem runs Havok in a dedicated worker at 60 Hz with inte
 Havok simulates six dynamic convex hulls against simple static boxes for the floor, walls, portal and columns, and a kinematic capsule that follows the player. The existing movement, jump, enemy steering and swept projectile tests remain in game code. Hits send impulses and spin to Havok. Shooting a vase does not destroy it.
 
 ## Develop
+
+Pushing to `main` triggers the [Pages workflow](https://github.com/ylesnevski/riftburn/actions/workflows/pages.yml). It runs `npm ci` and `npm run build:pages` and publishes only `dist-pages/`. Relative URLs keep the models, fonts, worker and Havok WebAssembly binary under the repository path. Wait for the deploy job to finish before refreshing the headset.
 
 Run `npm ci` after cloning or when the lockfile changes.
 
