@@ -19,8 +19,9 @@ const lanes = [
 ]
 
 // Measure clearance on the floor plane so jumping cannot change spawn safety.
-export function spawnSites(head, wave) {
-  return lanes
+const iceLanes = [[-3,-9],[6,-9],[0,-7], ...lanes.slice(3)]
+export function spawnSites(head, wave, index = 0) {
+  return (index === 1 ? iceLanes : lanes)
     .filter(([x, z]) => Math.hypot(head.x - x, head.z - z) >= 9)
     .slice(0, 2 * wave + 1)
 }

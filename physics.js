@@ -9,7 +9,7 @@ import {
   PhysicsState,
   PhysicsShapeType,
 } from './node_modules/@iwsdk/core/dist/physics/index.js'
-import cover from './assets/cover.json'
+import { arenas } from './arenas.js'
 import { createShards } from './vase-shards.js'
 
 // Havok owns dynamic props. The game supplies the player pose each frame.
@@ -70,7 +70,7 @@ export function createPhysics(scene, model, gun, onShatter) {
   function box(x, y, z, w, h, d) {
     const obj = new Object3D()
     obj.position.set(x, y, z)
-    body(obj, Static, Box, [w, h, d])
+    return body(obj, Static, Box, [w, h, d])
   }
   box(0, -0.25, 0, 24, 0.5, 24)
   for (const s of [-1, 1]) {
@@ -78,7 +78,7 @@ export function createPhysics(scene, model, gun, onShatter) {
     box(0, 5, 11.65 * s, 24, 10, 1)
   }
   box(0, 3.5, -10.85, 7, 7, 0.9)
-  for (const [x, z] of cover) box(x, 3.5, z, 2.6, 7, 2.6)
+  const piers = arenas[0].cover.map(([x,z]) => box(x, 3.5, z, 2.6, 7, 2.6))
 
   // The capsule can nudge props. Havok never moves the tracked camera.
   const player = new Object3D()
@@ -109,14 +109,7 @@ export function createPhysics(scene, model, gun, onShatter) {
 
   // Index vases by their scene roots so a hit can find its physics entity.
   const props = new Map()
-  for (const [x, z] of [
-    [-1.6, 3],
-    [2.5, 2],
-    [-2.8, -3],
-    [1.5, -6],
-    [8, 3],
-    [-8, -5],
-  ]) {
+  for (const [x, z] of arenas[0].vases) {
     const vase = model.clone()
     // Both faces share the same four seals. Only their glow varies per vase.
     const seals = []
@@ -131,7 +124,7 @@ export function createPhysics(scene, model, gun, onShatter) {
     vase.position.set(x, 0.56, z)
     scene.add(vase)
     const entity = body(vase, Dynamic, ConvexHull, [0, 0, 0])
-    props.set(vase, { entity, home: vase.position.clone(), hits: 0, seals })
+    props.set(vase, { entity, hits: 0, seals })
   }
   const vases = [...props.keys()]
 
@@ -143,13 +136,23 @@ export function createPhysics(scene, model, gun, onShatter) {
     system.setBodyTransform(entity, pose, { resetVelocity: true })
   }
 
-  function reset() {
+  function reset(arena = arenas[0]) {
+    arena.cover.forEach(([x,z],i) => {
+      const pier = piers[i]
+      if (pier.object3D.position.x !== x || pier.object3D.position.z !== z) {
+        retire(pier)
+        pier.object3D.position.set(x,3.5,z)
+        activate(pier, Static)
+      }
+    })
     disablePistol()
     shards.reset()
     place(proxy, new Vector3(0, 0.82, 7))
     vases.length = 0
     for (const [vase, prop] of props) {
-      const { entity, home } = prop
+      const { entity } = prop
+      const [x,z] = arena.vases[vases.length]
+      const home = new Vector3(x,.56,z)
       prop.hits = 0
       for (const seal of prop.seals) seal.emissiveIntensity = 2.1
       vases.push(vase)

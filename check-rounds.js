@@ -212,6 +212,32 @@ async function exerciseRounds() {
   begin(3)
   clear()
   tick()
+  check(state === 'exit' && label.includes('LEVEL 1 CLEAR'), 'gate opens')
+  rig.position.set(3,0,-10.2)
+  mouse = true
+  for (let i=0; i<45; i++) tick()
+  mouse = false
+  check(state === 'exit' && !arenaIndex, 'cannot click or bypass gate')
+  rig.position.set(0,0,-9.6)
+  keys.add('KeyW')
+  for (let i=0; i<8 && !arenaIndex; i++) tick()
+  keys.clear()
+  check(arenaIndex === 1 && hp === 100 && ammo === 6 && !kills && rig.position.z === 7, 'gate crossing')
+  check(label.includes('FROSTSPIRE') && k.x === -7, 'second arena')
+  begin(1)
+  hp = 0
+  tick()
+  retryAt = 0
+  mouse = true
+  tick()
+  mouse = false
+  tick()
+  check(arenaIndex === 1, 'retry second arena')
+  for (let w=1; w<=3; w++) {
+    begin(w)
+    clear()
+    tick()
+  }
   check(label.includes('RIFT SEALED'), 'victory')
   walk()
   retryAt = 0
@@ -367,6 +393,19 @@ async function exerciseRounds() {
     getPose: () => ({ transform: gunPose }),
   }
 
+  // A tracked step across the threshold must also work away from the rig origin.
+  start()
+  finish(true)
+  rig.position.set(0,0,-9.8)
+  const tracked = new V(.45,1.58,0)
+  const trackedFrame = { ...frame, getViewerPose: () => ({
+    transform: { position: tracked, orientation: new T.Quaternion() },
+  }) }
+  for (let i=0; i<45; i++) update(.04,1,trackedFrame)
+  tracked.z = -.4
+  update(.04,1,trackedFrame)
+  check(arenaIndex === 1 && rig.position.clone().add(tracked).distanceTo(new V(0,1.58,7)) < 1e-6,
+    'tracked gate crossing and recenter')
   // Push a vase using only the tracked pistol. The player capsule stays
   // 1.25 meters away and the trigger remains released for the whole sweep.
   start()
@@ -451,7 +490,7 @@ try {
   await page.waitForFunction(() => window.roundsPassed, null, { timeout: 25000 })
   assert(await page.evaluate(() => window.roundsPassed))
   console.log(
-    'Magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
+    'Gate crossing, both levels, magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
   )
 } finally {
   await browser.close()

@@ -7,7 +7,8 @@ import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
 import { createMarrow } from './marrow.js'
-import cover from './assets/cover.json'
+import { arenas, createArenas } from './arenas.js'
+import { createGate } from './gate.js'
 import { createCrown } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
 import './style.css'
@@ -76,7 +77,7 @@ const sky = new T.Mesh(
   new T.SphereGeometry(75, 32, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
-    uniforms: { clouds: { value: clouds } },
+    uniforms: { ice: { value: false }, clouds: { value: clouds } },
     vertexShader: `
       varying vec3 ray;
       void main() {
@@ -86,6 +87,7 @@ const sky = new T.Mesh(
     fragmentShader: `
       varying vec3 ray;
       uniform sampler2D clouds;
+      uniform bool ice;
       void main() {
         vec3 d = normalize(ray);
         vec2 uv = d.xz / max(.09,d.y+.06) * .029;
@@ -102,6 +104,7 @@ const sky = new T.Mesh(
         col += vec3(.34,.18,.062)*exp(-r*7.);
         col = mix(vec3(.46,.29,.315)+.33*mist,col,smoothstep(.062,.065,r));
         col += vec3(.93,.65,.36)*exp(-abs(r-.065)*220.);
+        if(ice) col = col.bgr * vec3(.54,.77,1.1);
         gl_FragColor = vec4(col,1.);
       }`,
   })
@@ -155,6 +158,9 @@ hero.position.set(1.6, 2, -1)
 hero.rotation.set(0.08, -0.42, -0.14)
 hero.scale.setScalar(1.85)
 scene.add(level, hero)
+const gate = createGate(scene, clouds)
+const switchArena = createArenas(scene, level, [gun, imp, warden, aid, vaseModel])
+let arenaIndex = 0
 
 // Lamp halos
 // Additive light spill without a fullscreen bloom pass.
@@ -214,10 +220,7 @@ shade.rotation.x = -Math.PI / 2
 
 // Health kits
 // Group the model and its floor glow so both disappear on collection.
-const kits = [
-  [-2.9, 2.4],
-  [2.9, -2.4],
-].map(([x, z]) => {
+const kits = arenas[0].kits.map(([x, z]) => {
   const body = aid.clone()
   body.position.set(x, 0.85, z)
   halo(body, 0, 0, 0, 1.75, 0x24ff66)
@@ -444,7 +447,8 @@ function showStats() {
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
   const reloadHint = vr ? 'POINT DOWN TO RELOAD' : 'PRESS R TO RELOAD'
-  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice
+  const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
+  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
   ui(hint ? stats + '\n' + hint : stats, 'playing', waveAt ? remaining : 0)
 }
@@ -452,7 +456,7 @@ function showStats() {
 // Pick spawn sites after the countdown because the player can move during it.
 function spawn() {
   waveAt = 0
-  const spots = spawnSites(head, wave)
+  const spots = spawnSites(head, wave, arenaIndex)
   for (let i = 0; i < spots.length; i++) {
     const heavy = i < wave - 1
     const e = (heavy ? warden : imp).clone()
@@ -485,7 +489,21 @@ function placeAtSpawn(local, orientation) {
   rig.position.z -= offset.z
 }
 
-function start(local, orientation) {
+function selectArena(index) {
+  gate.reset()
+  arenaIndex = index
+  switchArena(index)
+  sky.material.uniforms.ice.value = !!index
+  scene.fog.color.setHex(index ? 0x798cca : 0xe9b99a)
+  sun.color.setHex(index ? 0x99caff : 0xffddb5)
+  sparks.material.color.setHex(index ? 0xaeffff : 0xffe6bf)
+  furnace.color.setHex(index ? 0x19bbff : 0xff410c)
+  riftGlow.material.color.setHex(index ? 0x19bbff : 0xff3905)
+  renderer.shadowMap.needsUpdate = true
+}
+
+function start(local, orientation, index = 0) {
+  selectArena(index)
   blastUntil = 0
   enemyEffects.reset()
   clear()
@@ -495,7 +513,7 @@ function start(local, orientation) {
   placeAtSpawn(local, orientation)
   height = lift = 0
   jumpHeld = false
-  physics.reset()
+  physics.reset(arenas[index])
   camera.position.set(0, 1.65, 0)
   camera.rotation.set(0, 0, 0, 'YXZ')
   head.set(0, local?.y ?? 1.65, 7)
@@ -508,7 +526,14 @@ function start(local, orientation) {
   hp = 100
   wave = kills = 0
   state = 'playing'
-  for (const kit of kits) {
+  for (const [i,kit] of kits.entries()) {
+    const [x,z] = arenas[index].kits[i]
+    kit.x = x
+    kit.z = z
+    for (const part of kit.group.children) {
+      part.position.x = x
+      part.position.z = z
+    }
     kit.used = false
     scene.add(kit.group)
   }
@@ -516,6 +541,7 @@ function start(local, orientation) {
 }
 
 function menu() {
+  selectArena(0)
   enemyEffects.reset()
   physics.disablePistol()
   physics.clearShards()
@@ -540,6 +566,16 @@ function menu() {
 menu()
 
 function finish(win) {
+  if (win && arenaIndex === 0) {
+    state = 'exit'
+    furnace.color.setHex(0x44caff)
+    riftGlow.material.color.setHex(0x44caff)
+    clear()
+    result = 'LEVEL 1 CLEAR  /  ' + kills + ' KILLS  /  Enter the gate'
+    ui(result, 'win')
+    sound(760, 0.9)
+    return
+  }
   state = 'over'
   retryAt = performance.now() + 800
   clear()
@@ -549,7 +585,7 @@ function finish(win) {
     kills +
     ' KILLS  /  ' +
     (vr ? 'Trigger' : 'Click') +
-    ' to retry'
+    (win ? ' to play again' : ' to retry')
   ui(result, win ? 'win' : 'loss')
   sound(win ? 760 : 88, 0.9)
 }
@@ -645,7 +681,7 @@ $('vr').onclick = async () => {
 function blocked(p, r) {
   return (
     Math.max(Math.abs(p.x), Math.abs(p.z)) > 11.2 - r ||
-    cover.some(([x, z]) => Math.abs(p.x - x) < 1.3 + r && Math.abs(p.z - z) < 1.3 + r)
+    arenas[arenaIndex].cover.some(([x, z]) => Math.abs(p.x - x) < 1.3 + r && Math.abs(p.z - z) < 1.3 + r)
   )
 }
 
@@ -653,7 +689,7 @@ function slide(p, delta, r) {
   for (const axis of ['x', 'z']) {
     const prev = p[axis]
     p[axis] += delta[axis]
-    if (blocked(p, r)) p[axis] = prev
+    if (blocked(p, r) || (p === head && gate.blocks(p))) p[axis] = prev
   }
 }
 
@@ -1002,7 +1038,7 @@ function update(dt, t, frame) {
   const pressed = controls.fire && !held
   held = controls.fire
   if (state === 'over' && pressed && performance.now() >= retryAt) {
-    start(vr ? local : undefined, q)
+    start(vr ? local : undefined, q, hp > 0 ? 0 : arenaIndex)
     return
   }
 
@@ -1017,7 +1053,7 @@ function update(dt, t, frame) {
   // Rotate about the tracked head, even when standing off the room origin.
   head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
   rig.rotation.y += turn * dt
-  const offset = local.applyQuaternion(rig.quaternion)
+  const offset = local.clone().applyQuaternion(rig.quaternion)
   const forward = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
   forward.y = 0
   forward.normalize()
@@ -1031,7 +1067,11 @@ function update(dt, t, frame) {
   physics.step(dt, t, head, height)
 
   // Keep movement and Havok active after the match, but stop combat.
-  if (state === 'over') {
+  if (state === 'exit' && gate.update(dt, head, reducedMotion.matches)) {
+    start(vr ? local : undefined, q, 1)
+    return
+  }
+  if (state === 'over' || state === 'exit') {
     animateMarrow(dt, t, ammo, 0, 0, vr)
     ui(result, hp > 0 ? 'win' : 'loss')
     return
@@ -1074,7 +1114,8 @@ renderer.setAnimationLoop((ms, frame) => {
   last = t
   sparks.position.y = ((t * 0.45) % 10) - 5
   const pulse = 0.5 + 0.36 * Math.sin(t * 2.7) + 0.14 * Math.sin(t * 8)
-  furnace.intensity = 12 + 10 * pulse
+  const exiting = state === 'exit'
+  furnace.intensity = exiting ? 65 : 12 + 10 * pulse
   riftGlow.material.opacity = 0.14 + 0.1 * pulse
 
   if (t >= nextShadow) {

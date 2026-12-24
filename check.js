@@ -7,9 +7,11 @@ import { spawnSites, collect } from './balance.js'
 // Check the largest wave across a grid of player positions.
 for (let x = -11; x <= 11; x += 0.25)
   for (let z = -11; z <= 11; z += 0.25) {
-    const sites = spawnSites({ x, z }, 3)
-    assert.equal(sites.length, 7)
-    assert(sites.every(([a, b]) => Math.hypot(a - x, b - z) >= 9))
+    for (const index of [0, 1]) {
+      const sites = spawnSites({ x, z }, 3, index)
+      assert.equal(sites.length, 7)
+      assert(sites.every(([a, b]) => Math.hypot(a - x, b - z) >= 9))
+    }
   }
 
 // Range, full health, single use and the health cap.
