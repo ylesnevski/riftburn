@@ -26,12 +26,15 @@ for (const name of ['Kiln', 'Volt', 'Imp', 'Warden', 'Aid', 'Vase']) {
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
   let mapped = 0
-  for (const { attributes, material } of doc.meshes[0].primitives) {
+  for (const { attributes, material } of doc.meshes.flatMap((mesh) => mesh.primitives)) {
     const m = doc.materials[material]
-    if (m.emissiveFactor?.some((v) => v > 0) || ['Enamel', 'Glaze'].includes(m.name)) continue
+    const enemy = name === 'Imp' || name === 'Warden'
+    if (!enemy && (m.emissiveFactor?.some((v) => v > 0) || ['Enamel', 'Glaze'].includes(m.name))) continue
     for (const key of ['TEXCOORD_0', 'TANGENT', 'NORMAL'])
       assert(key in attributes, name + ' missing ' + key)
-    for (const map of [m.pbrMetallicRoughness.baseColorTexture, m.normalTexture]) {
+    const maps = [m.pbrMetallicRoughness.baseColorTexture, m.normalTexture]
+    if (enemy) maps.push(m.emissiveTexture)
+    for (const map of maps) {
       assert(
         map && doc.images[doc.textures[map.index].source].bufferView !== undefined,
         m.name + ' missing embedded texture'

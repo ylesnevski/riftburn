@@ -6,6 +6,7 @@ import { motion, readRight } from './input.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
+import { createMarrow } from './marrow.js'
 import cover from './assets/cover.json'
 import './style.css'
 
@@ -36,10 +37,10 @@ window.onresize = resize
 resize()
 
 // Arena lighting, sky and drifting sparks
-scene.fog = new T.FogExp2(0xad3827, 0.028)
-scene.add(new T.HemisphereLight(0xffede5, 0xb7abc8, 1.28))
-const sun = new T.DirectionalLight(0xffad78, 3.35)
-sun.position.set(13, 25, -10)
+scene.fog = new T.FogExp2(0xe9b99a, 0.022)
+scene.add(new T.HemisphereLight(0xfff1e7, 0xc3b7c9, 1.67))
+const sun = new T.DirectionalLight(0xffddb5, 3.7)
+sun.position.set(12, 24, -9)
 sun.castShadow = true
 // At 34 m across, 1536 gives about 2.2 cm per shadow texel. Keep the
 // filter narrow enough to preserve the outline of the pistol's grip.
@@ -60,14 +61,47 @@ scene.add(sun)
 const furnace = new T.PointLight(0xff410c, 60, 10)
 furnace.position.set(0, 2.8, -8.6)
 scene.add(furnace)
+// Use a small repeating noise field for the high clouds. Sample along the
+// view direction so the eclipse stays at infinity in both headset eyes.
+const clouds = new T.DataTexture(
+  Uint8Array.from({ length: 256 * 256 }, () => Math.random() * 256),
+  256, 256, T.RedFormat
+)
+clouds.wrapS = clouds.wrapT = T.RepeatWrapping
+clouds.magFilter = clouds.minFilter = T.LinearFilter
+clouds.needsUpdate = true
 const sky = new T.Mesh(
   new T.SphereGeometry(75, 32, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
-    vertexShader:
-      'varying float h;void main(){h=position.y/75.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:
-      'varying float h;void main(){gl_FragColor=vec4(mix(vec3(1.,.34,.075),vec3(.09,.035,.16),smoothstep(.05,.64,h)),1.);}',
+    uniforms: { clouds: { value: clouds } },
+    vertexShader: `
+      varying vec3 ray;
+      void main() {
+        ray = position - cameraPosition;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 ray;
+      uniform sampler2D clouds;
+      void main() {
+        vec3 d = normalize(ray);
+        vec2 uv = d.xz / max(.09,d.y+.06) * .029;
+        float mist = 0.;
+        float weight = .53;
+        for(int i=0;i<5;i++){
+          mist += weight * texture2D(clouds,uv).r;
+          uv = mat2(1.63,1.24,-1.24,1.63)*uv;
+          weight *= .52;
+        }
+        vec3 col = mix(vec3(1.,.809,.67),vec3(.39,.335,.455),smoothstep(.06,.91,d.y));
+        col += (mist-.46)*vec3(.33,.31,.25);
+        float r = length(d-normalize(vec3(.085,.565,-1.)));
+        col += vec3(.34,.18,.062)*exp(-r*7.);
+        col = mix(vec3(.46,.29,.315)+.33*mist,col,smoothstep(.062,.065,r));
+        col += vec3(.93,.65,.36)*exp(-abs(r-.065)*220.);
+        gl_FragColor = vec4(col,1.);
+      }`,
   })
 )
 scene.add(sky)
@@ -79,7 +113,7 @@ ash.setAttribute(
     3
   )
 )
-const sparks = new T.Points(ash, new T.PointsMaterial({ color: 0xff9b43, size: 0.038 }))
+const sparks = new T.Points(ash, new T.PointsMaterial({ color: 0xffe6bf, size: 0.018 }))
 scene.add(sparks)
 
 // Blender assets and collision geometry
@@ -120,7 +154,7 @@ hero.rotation.set(0.08, -0.42, -0.14)
 hero.scale.setScalar(1.85)
 scene.add(level, hero)
 
-// Lamp halos and light strips
+// Lamp halos
 // Additive light spill without a fullscreen bloom pass.
 const gradient = document.createElement('canvas')
 gradient.width = gradient.height = 128
@@ -149,46 +183,21 @@ function halo(parent, x, y, z, size, color) {
   parent.add(light)
   return light
 }
-for (const side of [-1, 1]) {
-  halo(hero, side * 0.62, -0.2, 0.56, 0.64, 0xff530e)
-  halo(warden, side * 0.62, -0.2, 0.56, 0.64, 0xff530e)
+for (const model of [hero, warden, imp])
+  halo(model, 0, -0.12, 0.25, 0.48, 0xff530e)
+
+// The four blade origins are their hinges. Fold forward, then inward,
+// keeping the upper pair above the lower pair during the sweep.
+function foldBloom(model, fold) {
+  for (const blade of model.children) {
+    const upper = blade.name.startsWith('Upper')
+    if (!upper && !blade.name.startsWith('Lower')) continue
+    const side = Math.sign(blade.position.x)
+    blade.rotation.set(0, -side * fold * (upper ? 1.55 : 1.5),
+      side * fold * (upper ? -1.82 : 0.22), 'YXZ')
+  }
 }
 const riftGlow = halo(scene, 0, 3.5, -10.1, 8, 0xff3905)
-// One instanced draw for the strips on all four sides of each column and wall.
-const strips = new T.InstancedMesh(
-  new T.PlaneGeometry(),
-  new T.MeshBasicMaterial({
-    map: soft,
-    color: 0xff6419,
-    transparent: true,
-    opacity: 0.67,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-  }),
-  64
-)
-const strip = new T.Object3D()
-let count = 0
-for (let i = 0; i < 4; i++) {
-  const angle = (i * Math.PI) / 2,
-    dx = Math.sin(angle),
-    dz = Math.cos(angle)
-  strip.rotation.y = angle
-  for (const [x, z] of cover) {
-    strip.scale.set(4.2, 1.15, 1)
-    strip.position.set(x + 1.29 * dx, 4.25, z + 1.29 * dz)
-    strip.updateMatrix()
-    strips.setMatrixAt(count++, strip.matrix)
-  }
-  for (let j = -10; j <= 10; j += 4) {
-    strip.scale.set(4.3, 1, 1)
-    strip.position.set(j * dz - 11.54 * dx, 4.6, -j * dx - 11.54 * dz)
-    strip.updateMatrix()
-    strips.setMatrixAt(count++, strip.matrix)
-  }
-}
-strips.count = count
-scene.add(strips)
 const shade = new T.Mesh(
   new T.PlaneGeometry(2.6, 2.6),
   new T.MeshBasicMaterial({
@@ -361,6 +370,9 @@ function emptyClick() {
 }
 
 const magazineSize = 6
+const animateMarrow = createMarrow(gun, magazineSize)
+halo(gun.getObjectByName('Spark'), 0, 0, 0, 0.11, 0x00eaff)
+const shotInterval = 0.145
 const reloadSeconds = 0.45
 const reloadAngle = -Math.sin(T.MathUtils.degToRad(50))
 let ammo = magazineSize
@@ -488,6 +500,7 @@ function start(local, orientation) {
   healTime = 0
   ammo = magazineSize
   reloadTime = 0
+  animateMarrow(0, 0, ammo, 0, 0, vr)
   reloadRequested = false
   dryClickPending = loweredAfterReload = false
   hp = 100
@@ -515,8 +528,8 @@ function menu() {
   rig.position.set(0, 0, 0)
   rig.rotation.set(0, 0, 0)
   camera.position.set(0, 1.8, 5)
-  camera.rotation.set(0.05, 0, 0, 'YXZ')
-  camera.fov = 52
+  camera.rotation.set(0.12, 0, 0, 'YXZ')
+  camera.fov = 56
   camera.updateProjectionMatrix()
   $('play').disabled = false
   $('play').textContent = 'PLAY DESKTOP  ↗'
@@ -709,7 +722,7 @@ const boltPool = []
 function fire() {
   ammo--
   dryClickPending = ammo === 0
-  cool = 0.145
+  cool = shotInterval
   sound(290, 0.14)
   const bolt = boltPool.pop() ?? plasma.clone()
   bolt.position.copy(barrel)
@@ -853,6 +866,12 @@ function combat(dt, t) {
     e.position.y = 1.55 + 0.28 * Math.sin(t * 2 + d.phase)
     e.lookAt(head)
     enemyEffects.flinch(e, dt)
+    if (d.heavy) {
+      // Expose the core just before firing and close slowly after recoil.
+      const fold = T.MathUtils.smoothstep(d.timer, 0.25, 1.35) *
+        (1 - T.MathUtils.smoothstep(d.timer, 4.5, 5.65))
+      foldBloom(e, fold)
+    }
     const v = head.clone().sub(e.position),
       dist = v.length()
     if (dist < 1.15) hurt(6)
@@ -978,7 +997,7 @@ function update(dt, t, frame) {
       jump: keys.has('Space') || keys.has('Mouse2'),
     }
     aim.visible = true
-    aim.position.set(0.19, -0.19, -0.29).applyQuaternion(q).add(local)
+    aim.position.set(0.225, -0.175, -0.425).applyQuaternion(q).add(local)
     aim.quaternion
       .copy(q)
       .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.12, 0.12, 0)))
@@ -1018,6 +1037,7 @@ function update(dt, t, frame) {
 
   // Keep movement and Havok active after the match, but stop combat.
   if (state === 'over') {
+    animateMarrow(dt, t, ammo, 0, 0, vr)
     ui(result)
     return
   }
@@ -1033,6 +1053,7 @@ function update(dt, t, frame) {
   cool -= dt
   damage = Math.max(0, damage - dt)
   const firing = updateMagazine(dt, controls.fire, pressed)
+  animateMarrow(dt, t, ammo, reloadTime / reloadSeconds, Math.max(0, cool / shotInterval), vr)
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
     const distance = flash.position.distanceTo(head)
@@ -1058,9 +1079,9 @@ renderer.setAnimationLoop((ms, frame) => {
   last = t
   sparks.position.y = ((t * 0.45) % 10) - 5
   const pulse = 0.5 + 0.36 * Math.sin(t * 2.7) + 0.14 * Math.sin(t * 8)
-  furnace.intensity = 58 + 36 * pulse
-  riftGlow.material.opacity = 0.29 + 0.21 * pulse
-  strips.material.opacity = 0.62 + 0.16 * pulse
+  furnace.intensity = 12 + 10 * pulse
+  riftGlow.material.opacity = 0.14 + 0.1 * pulse
+
   if (t >= nextShadow) {
     renderer.shadowMap.needsUpdate = true
     nextShadow = t + (vr ? 1 / 24 : 1 / 40)

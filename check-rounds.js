@@ -61,8 +61,15 @@ async function exerciseRounds() {
   tick()
   button('mouseup', 2)
   check(height > 0 && mouse && ammo === 5, 'jump while firing')
+  const weapon = (name) => gun.getObjectByName(name)
+  const lit = (prefix) => Array.from({length: 6}, (_, i) =>
+    weapon(prefix + i).material.emissiveIntensity > 0.5).filter(Boolean).length
+  check(lit('Cell') === 5 && lit('Pip') === 5, 'one chamber spent')
   check(!button('contextmenu', 2), 'suppress context menu')
   button('mouseup', 0)
+  tick()
+  check(weapon('UpperJaw').rotation.x > 0 && weapon('LowerJaw').rotation.x < 0, 'jaws open')
+  check(weapon('Rotor').rotation.x > 0, 'drum advances on shot')
 
   // Looking down on desktop must never refill the magazine.
   start()
@@ -71,6 +78,8 @@ async function exerciseRounds() {
   check(ammo === 0 && label.includes('AMMO 0/6'), 'six rounds')
   for (let i = 0; i < 25; i++) tick()
   check(!bolts.length && !dryClickPending && label.includes('PRESS R'), 'empty chamber')
+  check(!lit('Cell') && !lit('Pip') && weapon('Heart').material.emissiveIntensity < 0.1,
+    'empty Marrow darkens')
   camera.rotation.x = -1.1
   for (let i = 0; i < 15; i++) tick()
   check(!ammo && !reloadTime, 'desktop ignores muzzle angle')
@@ -78,8 +87,11 @@ async function exerciseRounds() {
   tapReload()
   tick()
   check(label.includes('RELOADING'), 'reload cue')
-  for (let i = 0; i < 11; i++) tick()
+  for (let i = 0; i < 5; i++) tick()
+  check(lit('Pip') === 3 && lit('Cell') === 3 && ammo === 0, 'progressive recharge')
+  for (let i = 0; i < 6; i++) tick()
   check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
+  check(lit('Cell') === 6 && lit('Pip') === 6, 'all chambers relit')
   tick()
   check(ammo === 5 && bolts.length === 1, 'resume firing after desktop reload')
   mouse = false
@@ -158,11 +170,20 @@ async function exerciseRounds() {
   const lastWarden = enemies[0]
   check(lastWarden.userData.hp === 10, 'Warden health')
   for (const other of enemies.splice(1)) scene.remove(other, other.shadowDisk)
+  // Let the countdown shots pass and the weapon recover. The old test
+  // placed the Warden around an existing bolt during the cooldown.
+  for (let i = 0; i < 12; i++) tick()
+  check(!bolts.length && cool <= 0, 'ready for final shot')
+  const blade = lastWarden.getObjectByName('UpperR')
+  check(blade.rotation.y < -1, 'Bloom folds between attacks')
+  lastWarden.userData.timer = 0.24
   lastWarden.position.set(k.x, 1.65, k.z - 3)
+  lastWarden.updateMatrixWorld(true)
   lastWarden.userData.hp = 1
   mouse = true
   tick()
   mouse = false
+  check(blade.rotation.y === 0 && bolts.length === 1, 'Bloom opens before firing')
   for (let i = 0; i < 4; i++) tick()
   check(wave === 3 && waveAt && lastWarden.parent === scene, 'last kill during countdown')
   for (let i = 0; i < 30; i++) enemyEffects.update(0.04, head)
@@ -328,6 +349,12 @@ async function exerciseRounds() {
   start()
   gunPose.position.set(0.2, 1.25, -0.3)
   ammo = 0
+  gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), -1.1)
+  for (let i = 0; i < 6; i++) update(0.04, 1, frame)
+  check(lit('Pip') === 3, 'point-down reload lights')
+  gunPose.orientation.identity()
+  update(0.04, 1, frame)
+  check(!reloadTime && !lit('Pip') && !lit('Cell'), 'cancelled reload restores lights')
   dryClickPending = true
   for (const cue of ['empty', 'reload']) {
     audio = new OfflineAudioContext(1, 24000, 48000)

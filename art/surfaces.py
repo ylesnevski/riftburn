@@ -9,7 +9,7 @@ cache={}
 
 def fields(family,material,color):
     plate=family=='Kiln' and material in ('Steel','Carbon')
-    n=512 if plate else 256
+    n=512 if plate or family in ('Marrow','Ossuary') else 256
     rng=np.random.default_rng(sum(map(ord,family+material)))
     y,x=(np.indices((n,n))+.5)/n
     def noise(w,h=None):
@@ -30,7 +30,45 @@ def fields(family,material,color):
     height=.27*cloudy+.055*grit
     rust=np.zeros_like(x)
     wear=np.zeros_like(x)
-    if material=='Bone':
+    if family=='Ossuary' and material in ('Limestone','Fossil'):
+        fissure=ramp(1-abs(noise(5)+.1*noise(30)+.021*noise(103))*34)*ramp(noise(5)+.4)
+        edge=np.minimum(np.minimum(x,1-x),np.minimum(y,1-y))
+        bevel=ramp(1-edge*68+.13*noise(96))
+        pits=ramp(noise(95)+.55*grit-1.6)
+        value=.98+.13*cloudy+.055*noise(48)+.043*grit-.28*pits-.32*fissure-.24*bevel
+        height=.31*cloudy+.083*grit-.41*pits-.54*fissure-1.35*bevel
+        if material=='Fossil':
+            # A logarithmic ammonite with septa across the spiral.
+            dx,dy=x-.49,y-.52
+            radius=np.hypot(dx,dy)+.001
+            angle=np.arctan2(dy,dx)
+            spiral=np.log(radius/.26)*.82-angle/(2*np.pi)
+            shell=ramp((.24+.036*angle-radius)*150)
+            ribs=np.cos(29*angle+5*spiral+np.sin(angle*5))
+            line=ramp((.063-abs((spiral+.5)%1-.5))*25)
+            relief=shell*(.22*ribs-.75*line+.25*np.sin(spiral*2*np.pi))
+            value+=.34*relief-.21*shell
+            height+=relief-.65*shell
+    elif family in ('Marrow','Ossuary'):
+        # UVs wrap across the part in X and follow its length in Y.
+        if material=='Sinew':
+            strand=x+.012*noise(4,3)+.003*noise(16,6)
+            fibre=.24*wave(26*strand)+.14*wave(71*strand)+.15*noise(100,5)
+            value=.87+fibre+.2*cloudy
+            height=fibre+.04*grit
+        elif material=='Ivory':
+            vein=abs(noise(7)+.09*noise(33)+.025*noise(129))
+            crack=ramp(1-vein*33)*ramp(1.1*noise(4)+.25)
+            pits=ramp(noise(92,43)+.4*grit-1.6)
+            value=.96+.087*cloudy+.05*grit+.035*noise(96,6)-.42*crack-.25*pits
+            height=.08*cloudy+.04*grit-.38*crack-.22*pits
+        else:
+            chips=noise(52)+.35*grit
+            rust=.46*ramp(1.4*cloudy+.3*chips-.76)
+            wear=.45*ramp(chips-1.62)
+            value=.94+.2*cloudy+.09*grain+.07*grit
+            height=.12*cloudy+.08*grit-.34*rust+.15*wear
+    elif material=='Bone':
         # Transverse growth rings intersect long, irregular flutes.
         rings=wave(14*y+.24*noise(4)+.04*noise(28))
         grooves=noise(72,5)
