@@ -215,6 +215,15 @@ async function exerciseRounds() {
   await settle(80)
   const vase = physics.vases[0],
     home = vase.position.clone()
+  function seals(target) {
+    let remaining = 0
+    target.traverse((part) => {
+      if (part.material?.name.startsWith('Seal') && part.material.emissiveIntensity > 1)
+        remaining++
+    })
+    return remaining
+  }
+  check(seals(vase) === 4, 'four amber seals on each intact urn')
   check(home.y > 0.49 && home.y < 0.56, 'Havok floor contact ' + home.y)
   camera.lookAt(home.clone().add(new V(0, 0.15, 0)))
   mouse = true
@@ -223,6 +232,7 @@ async function exerciseRounds() {
   for (let i = 0; i < 6; i++) tick()
   check(waveAt && !enemies.length && label.includes('STARTS IN'), 'fire before wave one')
   check(!bolts.length && kills === 0, 'vase should absorb the bolt')
+  check(seals(vase) === 3 && seals(physics.vases[1]) === 4, 'independent urn lights')
   await settle(35)
   check(vase.position.distanceTo(home) > 0.35, 'bolt did not move vase')
   check(Math.abs(vase.quaternion.w) < 0.97, 'vase did not rotate')
@@ -251,6 +261,7 @@ async function exerciseRounds() {
   shoot(vase)
   shoot(vase)
   check(vase.parent === scene && !fragments().length, 'vase survived three hits')
+  check(seals(vase) === 1, 'one seal before shattering')
   check(blastDamage(0, 30) === 30 && blastDamage(2, 30) === 15, 'player blast falloff')
   check(blastDamage(3, 30) === 0 && blastDamage(10, 2, enemyBlastRadius) === 0, 'blast cutoff')
   const [near, outer, far] = enemies
@@ -303,6 +314,7 @@ async function exerciseRounds() {
   start()
   await settle(10)
   check(physics.vases.length === 6 && vase.parent === scene, 'vase restored')
+  check(seals(vase) === 4, 'reset relights every seal')
   for (const target of [...physics.vases]) {
     for (let i = 0; i < 4; i++) shoot(target)
     await settle(2)

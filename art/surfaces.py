@@ -9,7 +9,7 @@ cache={}
 
 def fields(family,material,color):
     plate=family=='Kiln' and material in ('Steel','Carbon')
-    n=512 if plate or family in ('Marrow','Ossuary') else 256
+    n=512 if plate or family in ('Marrow','Ossuary','Relic') else 256
     rng=np.random.default_rng(sum(map(ord,family+material)))
     y,x=(np.indices((n,n))+.5)/n
     def noise(w,h=None):
@@ -30,7 +30,29 @@ def fields(family,material,color):
     height=.27*cloudy+.055*grit
     rust=np.zeros_like(x)
     wear=np.zeros_like(x)
-    if family=='Ossuary' and material in ('Limestone','Fossil'):
+    if family=='Relic' and material in ('Turquoise','Emerald'):
+        # Hairline crazing in the fired glaze. Wrap seed indices across
+        # texture boundaries so the field closes around the turned vessel.
+        ncell=21
+        seeds=rng.uniform(.09,.91,(ncell,ncell,2))
+        u=x*ncell+.05*noise(48)
+        v=y*ncell+.05*noise(48)
+        first,second=np.full_like(x,10),np.full_like(x,10)
+        for i in (-1,0,1):
+            for j in (-1,0,1):
+                a,b=np.floor(u).astype(int)+i,np.floor(v).astype(int)+j
+                p=seeds[a%ncell,b%ncell]
+                dist=np.hypot(u-a-p[:,:,0],v-b-p[:,:,1])
+                second=np.minimum(second,np.maximum(first,dist))
+                first=np.minimum(first,dist)
+        seam=ramp(1-(second-first)*16)
+        value=.94+.24*cloudy+.06*grit-.28*seam
+        height=.08*cloudy-.11*seam+.013*grit
+        wear=seam*ramp(cloudy+.15)*.29
+        if material=='Turquoise':
+            line=abs(noise(3)+.085*noise(13)+.024*noise(46))
+            wear+=ramp(1-line*52)*ramp(noise(4)+.43)
+    elif family=='Ossuary' and material in ('Limestone','Fossil'):
         fissure=ramp(1-abs(noise(5)+.1*noise(30)+.021*noise(103))*34)*ramp(noise(5)+.4)
         edge=np.minimum(np.minimum(x,1-x),np.minimum(y,1-y))
         bevel=ramp(1-edge*68+.13*noise(96))
@@ -49,7 +71,7 @@ def fields(family,material,color):
             relief=shell*(.22*ribs-.75*line+.25*np.sin(spiral*2*np.pi))
             value+=.34*relief-.21*shell
             height+=relief-.65*shell
-    elif family in ('Marrow','Ossuary'):
+    elif family in ('Marrow','Ossuary','Relic'):
         # UVs wrap across the part in X and follow its length in Y.
         if material=='Sinew':
             strand=x+.012*noise(4,3)+.003*noise(16,6)

@@ -1,32 +1,33 @@
 import * as T from 'three'
 
 // Five sections around the vessel, each split into foot, belly and neck.
-// The radius and height pairs follow the turned profile in art/build.py.
+// The radius and height pairs follow the turned profile in art/pickups.py.
 const sections = 5
 const gold = new T.Color(0xf6ad32)
-const glaze = new T.Color(0x1486a0)
+const glaze = new T.Color(0x08798a)
 const clay = new T.Color(0xd89766)
-const ice = new T.Color(0x66ffff)
+const ivory = new T.Color(0xf2d5af)
 const bands = [
   [
     [0.24, -0.54, gold],
-    [0.26, -0.47, glaze],
-    [0.36, -0.2],
+    [0.24, -0.505, ivory],
+    [0.19, -0.39, gold],
+    [0.205, -0.36, glaze],
+    [0.332, -0.2],
   ],
   [
-    [0.36, -0.2, glaze],
-    [0.375, -0.13, gold],
-    [0.375, -0.1, glaze],
-    [0.375, -0.025, ice],
-    [0.375, 0.025, glaze],
-    [0.375, 0.1, gold],
-    [0.375, 0.13, glaze],
-    [0.36, 0.2],
+    [0.332, -0.2, glaze],
+    [0.373, -0.08, glaze],
+    [0.384, -0.032, gold],
+    [0.384, 0, glaze],
+    [0.37, 0.078, glaze],
+    [0.31, 0.2],
   ],
   [
-    [0.36, 0.2, glaze],
-    [0.18, 0.39, glaze],
-    [0.18, 0.47, gold],
+    [0.31, 0.2, glaze],
+    [0.15, 0.315, glaze],
+    [0.135, 0.422, gold],
+    [0.253, 0.481, gold],
     [0.235, 0.54],
   ],
 ]

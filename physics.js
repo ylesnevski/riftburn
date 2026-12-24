@@ -118,10 +118,20 @@ export function createPhysics(scene, model, gun, onShatter) {
     [-8, -5],
   ]) {
     const vase = model.clone()
+    // Both faces share the same four seals. Only their glow varies per vase.
+    const seals = []
+    vase.traverse((part) => {
+      const match = /^Seal([0-3])$/.exec(part.material?.name)
+      if (match) {
+        const index = Number(match[1])
+        seals[index] ??= part.material.clone()
+        part.material = seals[index]
+      }
+    })
     vase.position.set(x, 0.56, z)
     scene.add(vase)
     const entity = body(vase, Dynamic, ConvexHull, [0, 0, 0])
-    props.set(vase, { entity, home: vase.position.clone(), hits: 0 })
+    props.set(vase, { entity, home: vase.position.clone(), hits: 0, seals })
   }
   const vases = [...props.keys()]
 
@@ -141,6 +151,7 @@ export function createPhysics(scene, model, gun, onShatter) {
     for (const [vase, prop] of props) {
       const { entity, home } = prop
       prop.hits = 0
+      for (const seal of prop.seals) seal.emissiveIntensity = 2.1
       vases.push(vase)
       if (!entity.hasComponent(PhysicsBody)) {
         scene.add(vase)
@@ -157,6 +168,7 @@ export function createPhysics(scene, model, gun, onShatter) {
     if (!prop) return false
     const { entity } = prop
     if (prop.hits >= 4) return false
+    prop.seals[prop.hits].emissiveIntensity = 0.015
     if (++prop.hits === 4) {
       const velocity = new Vector3().fromArray(
         entity.getVectorView(PhysicsBody, '_linearVelocity')

@@ -41,7 +41,7 @@ The Meta IWSDK PhysicsSystem runs Havok in a dedicated worker at 60 Hz with inte
 
 Havok simulates six dynamic convex hulls against simple static boxes for the floor, walls, portal and columns, and a kinematic capsule that follows the player. The existing movement, jump, enemy steering and swept projectile tests remain in game code.
 
-The fourth projectile hit on each vase shatters it. Both player bolts and enemy fireballs count. A gold shockwave marks the 10-meter enemy blast radius. Monsters take 2 HP of damage closer than 5.5 meters and 1 HP from 5.5 to just under 10 meters. The HUD briefly shows how many enemies were hit. You take up to 30 HP of damage within one meter, dropping to zero at three meters. Each burst uses 15 Havok box bodies and three instanced draws. Pieces fade out by 2.6 seconds. If more than three bursts overlap, the game recycles the oldest to cap the simulation at 45 active shards.
+Four amber diamonds on each face show the hits remaining. Each projectile extinguishes a diamond on both faces. The fourth hit shatters the vase. Both player bolts and enemy fireballs count. A gold shockwave marks the 10-meter enemy blast radius. Monsters take 2 HP of damage closer than 5.5 meters and 1 HP from 5.5 to just under 10 meters. The HUD briefly shows how many enemies were hit. You take up to 30 HP of damage within one meter, dropping to zero at three meters. Each burst uses 15 Havok box bodies and three instanced draws. Pieces fade out by 2.6 seconds. If more than three bursts overlap, the game recycles the oldest to cap the simulation at 45 active shards.
 
 ## Develop
 
@@ -60,11 +60,13 @@ The six source files in art were generated with Blender 5.3. To regenerate, run 
 
 The Blender build calls art/surfaces.py for the arena, pickups and pistol. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling.
 
-The Ossuary uses the Kiln asset slot. Run `blender -b --factory-startup --python-exit-code 1 -P art/ossuary.py` to rebuild the arena, its 512 px maps and assets/cover.json. Keep vertex colors enabled on export for the baked crevice shading. The single-sided floor and brass inlays share a separate mesh. The cloud and eclipse shader lives in game.js. The original Kiln maps still supply the ceramic vase trim.
+The Ossuary uses the Kiln asset slot. Run `blender -b --factory-startup --python-exit-code 1 -P art/ossuary.py` to rebuild the arena, its 512 px maps and assets/cover.json. Keep vertex colors enabled on export for the baked crevice shading. The single-sided floor and brass inlays share a separate mesh. The cloud and eclipse shader lives in game.js.
 
 Marrow occupies the Volt slot. Run `blender -b --factory-startup --python-exit-code 1 -P art/marrow.py` to rebuild only art/Volt.blend, assets/Volt.glb, the four pairs of 512 px material maps and the 256 px crystal emission map. Preserve the local pivots and node names used by marrow.js. Cell0 through Cell5 rotate with Rotor. Pip0 through Pip5 repeat their charge on the back of the pistol. The six lights fill as you reload and turn back off if the headset reload is interrupted. The glTF stores the rest pose. The game drives the animation from the magazine and shot timers.
 
 Predator occupies the Imp slot and Bloom occupies the Warden slot. Run `blender -b --factory-startup --python-exit-code 1 -P art/predators.py` to rebuild only these two Blender files, their GLBs and their 1024 px color, normal and emission maps. Keep art/concepts/shear.png and art/concepts/bloom.png at their original dimensions because the mesh sections and UVs use pixel coordinates from the front views. The older Demon maps are unused. Bloom's UpperL, UpperR, LowerL and LowerR meshes rotate around their local origins in game.js. Preserve these names and pivots when editing.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/pickups.py` to rebuild only the Ossuary vase and health shrine in the Vase and Aid slots. The two props share the Relic material family. Keep the four paired Seal0 through Seal3 material names for the hit indicators. The shard profiles in vase-shards.js follow the turned body of the urn.
 
 To change an individual map, edit its PNG, reload the image in Blender and export the corresponding GLB with UVs, normals, tangents and materials enabled. Run the production build again. All game textures are embedded in the GLBs.
 

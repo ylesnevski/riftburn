@@ -44,7 +44,7 @@ def crystal(mat):
     mat.node_tree.links.new(node.outputs['Color'],shader.inputs['Emission Color'])
 
 
-def surface(key, pigment, metal, rough, glow=0):
+def surface(key, pigment, metal, rough, glow=0, family='Marrow'):
     m = bpy.data.materials.new(key)
     m.use_nodes = True
     m.use_backface_culling = True
@@ -52,7 +52,7 @@ def surface(key, pigment, metal, rough, glow=0):
     p.inputs['Metallic'].default_value = metal
     p.inputs['Roughness'].default_value = rough
     if not glow:
-        return texture(m, pigment, 'Marrow')
+        return texture(m, pigment, family)
     rgb = tuple((v/255)**2.2 for v in bytes.fromhex(pigment))+(1,)
     p.inputs['Base Color'].default_value = (.002,.02,.025,1)
     p.inputs['Emission Color'].default_value = rgb
