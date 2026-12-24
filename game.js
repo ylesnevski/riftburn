@@ -9,6 +9,7 @@ import { createEnemyEffects } from './enemy-effects.js'
 import { createMarrow } from './marrow.js'
 import cover from './assets/cover.json'
 import { createCrown } from './crown.js'
+import { createProjectiles, animateShot } from './projectiles.js'
 import './style.css'
 
 // Renderer and player rig
@@ -262,20 +263,30 @@ const core = new T.Mesh(
 )
 core.position.z = -0.417
 aim.add(core)
+const pulseRing = new T.Mesh(
+  new T.RingGeometry(.86, 1, 24),
+  new T.MeshBasicMaterial({
+    color: 0x41efff, side: T.DoubleSide, transparent: true, depthWrite: false,
+  })
+)
+pulseRing.position.z = -.445
+aim.add(pulseRing)
 
 function muzzle(intensity) {
   if (vr) {
     // Keep near-field geometry dark. A steady downrange light replaces
     // the per-shot strobe when the trigger is held.
-    flare.visible = core.visible = false
+    flare.visible = core.visible = pulseRing.visible = false
     flash.intensity = intensity
     return
   }
-  flash.intensity = 18 * intensity
-  flare.visible = core.visible = intensity > 0
+  flash.intensity = 3.2 * intensity
+  flare.visible = core.visible = pulseRing.visible = intensity > 0
   if (intensity > 0) {
     flash.position.set(0, 0.075, -0.48).applyMatrix4(aim.matrixWorld)
-    flare.material.opacity = intensity
+    flare.material.opacity = .68 * intensity
+    pulseRing.scale.setScalar(.024 + .053 * (1 - intensity))
+    pulseRing.material.opacity = .68 * Math.sqrt(intensity)
     core.scale.set(0.043 * intensity, 0.043 * intensity, 0.098 * intensity)
   }
 }
@@ -664,10 +675,14 @@ function movingHit(origin, dir, range, propsOnly = false) {
   return hits.find((h) => h.object.isMesh)
 }
 
+const wallNormal = new V()
 function wallHit(origin, dir) {
   ray.set(origin, dir)
   ray.far = 36
-  return ray.intersectObject(level)[0]?.distance ?? 36
+  const hit = ray.intersectObject(level)[0]
+  if (hit) wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
+  else wallNormal.set(0, 0, 0)
+  return hit?.distance ?? 36
 }
 
 // The dot marks the first surface along the aim ray. A moving target may
@@ -690,24 +705,7 @@ function sight() {
 }
 
 // Player projectiles
-const plasma = new T.Mesh(
-  new T.IcosahedronGeometry(0.067, 1),
-  new T.MeshBasicMaterial({ color: 0xd9ffff })
-)
-const glow = halo(plasma, 0, 0, 0, 0.68, 0x00eeff)
-glow.material.opacity = 1
-const tail = new T.Mesh(
-  new T.ConeGeometry(0.053, 0.44, 8),
-  new T.MeshBasicMaterial({
-    color: 0x13e4ff,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  })
-)
-tail.rotation.x = Math.PI / 2
-tail.position.z = 0.22
-plasma.add(tail)
+const { bolt: plasma, predator: orb, bloom: eye } = createProjectiles(halo)
 const boltPool = []
 
 function fire() {
@@ -717,11 +715,14 @@ function fire() {
   sound(290, 0.14)
   const bolt = boltPool.pop() ?? plasma.clone()
   bolt.position.copy(barrel)
+  bolt.distanceFlown = 0
   bolt.quaternion.setFromUnitVectors(back, direction)
   bolt.travel ??= new V()
   bolt.travel.copy(direction)
   // Static geometry is tested once. Only moving targets need per-frame checks.
   bolt.remaining = vr ? wallDistance : wallHit(barrel, direction)
+  bolt.normal ??= new V()
+  bolt.normal.copy(wallNormal)
   bolts.push(bolt)
   scene.add(bolt)
 }
@@ -771,6 +772,8 @@ function advanceBolts(dt) {
     const hit = movingHit(bolt.position, bolt.travel, step)
     bolt.position.addScaledVector(bolt.travel, step)
     bolt.remaining -= step
+    bolt.distanceFlown += step
+    animateShot(bolt, dt)
     bolt.scale.setScalar(
       vr ? T.MathUtils.smoothstep(head.distanceTo(bolt.position), 0.95, 1.8) : 1
     )
@@ -779,7 +782,12 @@ function advanceBolts(dt) {
       while (obj.parent !== scene) obj = obj.parent
       if (!physics.strike(obj, hit.point, bolt.travel)) {
         hitEnemy(obj, 1, hit.point, bolt.travel)
-      } else if (obj.parent) sound(810, 0.16)
+      } else if (obj.parent) {
+        enemyEffects.impact(hit.point, hit.face.normal.clone().transformDirection(hit.object.matrixWorld))
+        sound(810, 0.16)
+      }
+    } else if (bolt.remaining <= 0 && bolt.normal.lengthSq()) {
+      enemyEffects.impact(bolt.position, bolt.normal)
     }
     if (hit || bolt.remaining <= 0) {
       scene.remove(bolt)
@@ -831,18 +839,6 @@ function vaseBlast(origin) {
 }
 
 // Enemy movement, attacks and damage
-const orb = new T.Mesh(
-  new T.IcosahedronGeometry(0.16, 1),
-  new T.MeshBasicMaterial({ color: 0xffdf55 })
-)
-orb.add(
-  new T.Mesh(
-    new T.IcosahedronGeometry(0.24, 1),
-    new T.MeshBasicMaterial({ color: 0xff2800, transparent: true, opacity: 0.58 })
-  )
-)
-halo(orb, 0, 0, 0, 1.3, 0xff5010)
-
 function hurt(n, blast = false) {
   // Distinct vase explosions still count during the contact damage cooldown.
   if (damage > 0 && !blast) return
@@ -876,12 +872,14 @@ function combat(dt, t) {
     }
     e.shadowDisk.position.set(e.position.x, 0.023, e.position.z)
     if ((d.timer -= dt) <= 0) {
-      const shot = orb.clone()
+      const shot = (d.heavy ? eye : orb).clone()
       shot.position.copy(e.position)
       shot.userData.velocity = head
         .clone()
         .sub(e.position)
         .setLength(d.heavy ? 3 : 2.35)
+      // Local -Z follows the velocity, keeping the eye upright across aim angles.
+      shot.lookAt(shot.position.clone().sub(shot.userData.velocity))
       scene.add(shot)
       shots.push(shot)
       d.timer = d.heavy ? 5.8 : 7.5
@@ -897,6 +895,10 @@ function combat(dt, t) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i]
     const velocity = s.userData.velocity
+    s.age = (s.age ?? 0) + dt
+    animateShot(s, dt, s.age)
+    if (vr) s.scale.setScalar(T.MathUtils.smoothstep(head.distanceTo(s.position), .52, 1.15))
+    if (s.name === 'Cinder') enemyEffects.cinders(s, dt)
     const impact = movingHit(
       s.position,
       velocity.clone().normalize(),
@@ -907,6 +909,7 @@ function combat(dt, t) {
       let obj = impact.object
       while (obj.parent !== scene) obj = obj.parent
       physics.strike(obj, impact.point, velocity, 0.65)
+      enemyEffects.impact(impact.point, velocity.clone().normalize().negate(), true)
       scene.remove(s)
       shots.splice(i, 1)
       continue
@@ -915,6 +918,7 @@ function combat(dt, t) {
     const contact = s.position.distanceTo(head) < 0.49
     if (contact) hurt(7)
     if (contact || blocked(s.position, 0.1) || s.position.y < 0 || s.position.y > 8) {
+      if (!contact) enemyEffects.impact(s.position, velocity.clone().normalize().negate(), true)
       scene.remove(s)
       shots.splice(i, 1)
     }
@@ -1088,7 +1092,7 @@ renderer.setAnimationLoop((ms, frame) => {
     foldBloom(hero, 0.14 * (1 + Math.sin(idle * 1.15)))
   } else update(dt, t, frame)
   // Finish the final enemy's animation even during a countdown or victory.
-  if (state !== 'menu') enemyEffects.update(dt, head)
+  if (state !== 'menu') enemyEffects.update(dt, head, bolts, shots, vr)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
   renderer.render(scene, camera)
 })

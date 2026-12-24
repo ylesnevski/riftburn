@@ -1,9 +1,11 @@
 import * as T from 'three'
+import { createBursts } from './projectiles.js'
 
 // Keep every splash and ember in one draw call. Reuse the oldest slots
 // during sustained fire so the particle budget stays fixed in VR.
 export function createEnemyEffects(scene, halo) {
-  const capacity = 192
+  const bursts = createBursts(scene, halo)
+  const capacity = 320
   // Bake a bright leading edge into the shared droplet mesh.
   const geometry = new T.IcosahedronGeometry(1, 0)
   const positions = geometry.attributes.position
@@ -55,6 +57,7 @@ export function createEnemyEffects(scene, halo) {
   let nextWave = 0
 
   function vaseBurst(origin, radius) {
+    bursts.play('Eclipse', origin)
     const wave = waves[nextWave++ % waves.length]
     wave.age = 0
     wave.radius = radius
@@ -70,9 +73,39 @@ export function createEnemyEffects(scene, halo) {
       spark.v.set(Math.cos(angle) * spread, 2.5 + Math.random() * 6, Math.sin(angle) * spread)
       spark.ember = false
       spark.life = spark.duration = 0.5 + Math.random() * 0.35
-      spark.size = 0.04 + Math.random() * 0.045
+      spark.size = 0.009 + Math.random() * 0.016
       spark.color = gold[i % gold.length]
     }
+  }
+
+  const crystal = [0x00c5e8, 0x7affff, 0xe9ffff, 0xffd69a].map(c => new T.Color(c))
+  const ivory = new T.Color(0xffddb5)
+  function impact(point, normal, hostile = false) {
+    bursts.play(hostile ? 'Scorch' : 'Impact', point, normal)
+    for (let i = 0; i < 21; i++) {
+      const spark = particles[cursor++ % capacity]
+      spark.p.copy(point).addScaledVector(normal, .04)
+      spark.v.randomDirection()
+      if (spark.v.dot(normal) < 0) spark.v.negate()
+      spark.v.addScaledVector(normal, .32).multiplyScalar(1.3 + Math.random() * 4)
+      spark.ember = i % 3 === 0
+      spark.size = spark.ember ? .009 : .019
+      spark.life = spark.duration = spark.ember ? .55 + Math.random() * .32 : .19 + Math.random() * .16
+      spark.color = hostile ? colors[2+i%3] : crystal[i%4]
+    }
+  }
+
+  function cinders(shot, dt) {
+    shot.untilSpark = (shot.untilSpark ?? 0) - dt
+    if (shot.untilSpark > 0) return
+    shot.untilSpark += .045
+    const spark = particles[cursor++ % capacity]
+    spark.p.copy(shot.position)
+    spark.v.randomDirection().multiplyScalar(.45).addScaledVector(shot.userData.velocity, -.3)
+    spark.ember = true
+    spark.size = .021
+    spark.life = spark.duration = .39
+    spark.color = colors[4]
   }
 
   function burst(origin, incoming, count) {
@@ -96,8 +129,8 @@ export function createEnemyEffects(scene, halo) {
         drop.v.y += 1.8
       }
       drop.life = drop.duration = 0.33 + Math.random() * 0.32
-      drop.size = (embers ? 0.028 : 0.045) + Math.random() * 0.045
-      drop.color = colors[(embers ? 2 : 0) + (i % 3)]
+      drop.size = (embers ? 0.01 : 0.018) + Math.random() * 0.024
+      drop.color = embers && i % 4 === 0 ? ivory : colors[(embers ? 2 : 0) + (i % 3)]
     }
   }
 
@@ -153,7 +186,7 @@ export function createEnemyEffects(scene, halo) {
     dying.splice(index, 1)
   }
 
-  function update(dt, head) {
+  function update(dt, head, bolts = [], shots = [], vr = false) {
     for (const wave of waves) {
       const { ring, glow, radius } = wave
       if (!ring.visible) continue
@@ -167,7 +200,7 @@ export function createEnemyEffects(scene, halo) {
       glow.visible = age < 0.48 && near > 0
       if (glow.visible) {
         glow.scale.setScalar(2 + age * 8)
-        glow.material.opacity = near * (1 - age / 0.48)
+        glow.material.opacity = .42 * near * (1 - age / 0.48)
       }
     }
 
@@ -181,22 +214,24 @@ export function createEnemyEffects(scene, halo) {
       }
       // Kick back, lose lift and corkscrew into a shower of embers.
       const u = age / 1.1
-      const fade = T.MathUtils.smoothstep(age, 0.34, 1.1)
+      const fade = T.MathUtils.smoothstep(age, 0.24, 0.82)
       e.position.copy(d.origin).addScaledVector(d.kick, 1 - (1 - u) ** 4)
       e.position.y = Math.max(0.35, d.origin.y + 1.6 * age - 2.9 * age * age)
       e.quaternion.copy(d.orientation)
       e.rotateZ(d.sign * (u * 3.8 + Math.sin(age * 29) * 0.2 * (1 - u)))
       e.rotateX(-u * 1.7)
-      e.scale.setScalar(d.size * (1 + 0.08 * Math.sin(u * Math.PI * 2) - 0.72 * fade))
+      e.scale.setScalar(d.size * (1 + 0.08 * Math.sin(u * Math.PI * 2) - 0.92 * T.MathUtils.smoothstep(age, 0.19, 0.49)))
       e.shadowDisk.position.set(e.position.x, 0.023, e.position.z)
       e.shadowDisk.scale.setScalar(1 - fade)
       for (const { mat, opacity } of d.materials) mat.opacity = opacity * (1 - fade)
       if (!d.released && age >= 0.45) {
+        bursts.play('Rupture', e.position)
         burst(e.position, null, 30)
         d.released = true
       }
     }
 
+    bursts.update(dt, head, bolts, shots, vr)
     let count = 0
     for (const drop of particles) {
       if (drop.life <= 0 || (drop.life -= dt) <= 0) continue
@@ -212,7 +247,7 @@ export function createEnemyEffects(scene, halo) {
       const r = drop.size * Math.sqrt(drop.life / drop.duration) * near
       stamp.position.copy(drop.p)
       stamp.quaternion.setFromUnitVectors(up, axis.copy(drop.v).normalize())
-      stamp.scale.set(r, r * (1 + drop.v.length() * 0.38), r)
+      stamp.scale.set(r, r * (1 + drop.v.length() * 0.88), r)
       stamp.updateMatrix()
       drops.setMatrixAt(count, stamp.matrix)
       drops.setColorAt(count++, drop.color)
@@ -226,11 +261,12 @@ export function createEnemyEffects(scene, halo) {
   }
 
   function reset() {
+    bursts.reset()
     for (const { ring, glow } of waves) ring.visible = glow.visible = false
     while (dying.length) removeShell(dying.length - 1)
     for (const drop of particles) drop.life = 0
     drops.visible = false
   }
 
-  return { hit, flinch, vaseBurst, update, reset }
+  return { impact, cinders, hit, flinch, vaseBurst, update, reset }
 }

@@ -7,6 +7,7 @@ async function exerciseRounds() {
   const check = (condition, message) => {
     if (!condition) throw Error(message)
   }
+  const active = name => scene.children.some(o => o.name === name && o.visible)
 
   function tick() {
     update(0.04, 1)
@@ -61,6 +62,9 @@ async function exerciseRounds() {
   tick()
   button('mouseup', 2)
   check(height > 0 && mouse && ammo === 5, 'jump while firing')
+  check(active('Marrowfang') && pulseRing.visible, 'crystal and muzzle pulse')
+  const wake = bolts[0].getObjectByName('Twin filaments')
+  check(wake.scale.z > 0 && wake.scale.z < 1, 'trail grows from muzzle')
   const weapon = (name) => gun.getObjectByName(name)
   // Sample the cyan core of each crystal on the shared desktop / XR canvas.
   function chargedCrystals() {
@@ -137,10 +141,12 @@ async function exerciseRounds() {
   const shell = first.getObjectByProperty('isMesh', true)
   const live = enemies[0].getObjectByProperty('isMesh', true)
   for (let i = 0; i < 16; i++) enemyEffects.update(0.04, head)
+  check(active('Rupture'), 'petals released after collapse')
   check(shell.material.opacity > 0 && shell.material.opacity < 1, 'gradual fade')
   check(live.material.opacity === 1, 'other enemies stay opaque')
   for (let i = 0; i < 14; i++) enemyEffects.update(0.04, head)
   check(!first.parent && !first.shadowDisk.parent && !spray.visible, 'effect cleanup')
+  check(!active('Rupture'), 'petals fade')
   rig.position.set(5, 0, 8)
   mouse = true
   tick()
@@ -148,6 +154,10 @@ async function exerciseRounds() {
   check(bolts.length === 1 && bolts[0].remaining < 2, 'column in path')
   for (let i = 0; i < 4; i++) tick()
   check(bolts.length === 0, 'projectile passed through column')
+  enemyEffects.update(.04, head)
+  check(active('Impact'), 'column impact ring')
+  enemyEffects.update(.35, head)
+  check(!active('Impact'), 'ring fades')
   keys.add('Space')
   tick()
   check(rig.position.y > 0 && head.y > 1.65, 'jump lift')
@@ -298,10 +308,12 @@ async function exerciseRounds() {
   check(yellow === 56 && spray.count > yellow, 'yellow vase sparks and red hit spray')
   const ripple = scene.getObjectByName('Vase shockwave')
   check(ripple.visible && ripple.scale.x > 0, 'shockwave started')
+  check(active('Eclipse'), 'eclipse visible during blast')
   enemyEffects.update(0.55, head)
   check(ripple.scale.x > 8, 'shockwave reaches distant enemies')
   enemyEffects.update(0.3, head)
   check(!ripple.visible, 'shockwave cleanup')
+  check(!active('Eclipse'), 'eclipse cleanup')
   far.position.copy(near.position)
   far.userData.hp = 1
   outer.userData.hp = 1
@@ -390,6 +402,25 @@ async function exerciseRounds() {
       cue + ' audio'
     )
   }
+  vr = false
+  start()
+  wave = 2
+  spawn()
+  enemies[0].userData.timer = enemies[1].userData.timer = 0
+  tick()
+  check(active('Blood Bloom') && active('Cinder'), 'distinct enemy projectiles')
+  const bloomShot = shots.find(s => s.name === 'Blood Bloom')
+  const claw = bloomShot.children[0].children[0].children[0]
+  const angle = claw.rotation.x
+  const spin = shots.find(s => s.name === 'Cinder').children[0]
+  const roll = spin.rotation.z
+  for (let i = 0; i < 8; i++) tick()
+  check(claw.rotation.x > angle && spin.rotation.z !== roll, 'opening claws and spinning talons')
+  enemyEffects.update(.04, head, bolts, shots)
+  const spill = scene.children.filter(o => o.isPointLight && o !== flash && o !== furnace)
+  check(spill.some(o => o.intensity > 0), 'light follows enemy fire')
+  start()
+  check(spill.every(o => o.intensity === 0) && !shots.length, 'reset removes projectile light')
   window.roundsPassed = true
 }
 
