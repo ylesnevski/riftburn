@@ -62,6 +62,15 @@ async function exerciseRounds() {
   button('mouseup', 2)
   check(height > 0 && mouse && ammo === 5, 'jump while firing')
   const weapon = (name) => gun.getObjectByName(name)
+  // Sample the cyan core of each crystal on the shared desktop / XR canvas.
+  function chargedCrystals() {
+    const ctx = display.getContext('2d')
+    const scale = display.width / 1200
+    return Array.from({ length: 6 }, (_, i) =>
+      ctx.getImageData((895 + i * 24) * scale, 131 * scale, 1, 1).data[2]
+    ).filter(blue => blue > 150).length
+  }
+  check(chargedCrystals() === 5, 'crown spends one crystal')
   const lit = (prefix) => Array.from({length: 6}, (_, i) =>
     weapon(prefix + i).material.emissiveIntensity > 0.5).filter(Boolean).length
   check(lit('Cell') === 5 && lit('Pip') === 5, 'one chamber spent')
@@ -76,6 +85,7 @@ async function exerciseRounds() {
   mouse = true
   for (let i = 0; i < 21; i++) tick()
   check(ammo === 0 && label.includes('AMMO 0/6'), 'six rounds')
+  check(chargedCrystals() === 0, 'crown empty')
   for (let i = 0; i < 25; i++) tick()
   check(!bolts.length && !dryClickPending && label.includes('PRESS R'), 'empty chamber')
   check(!lit('Cell') && !lit('Pip') && weapon('Heart').material.emissiveIntensity < 0.1,
@@ -92,6 +102,7 @@ async function exerciseRounds() {
   for (let i = 0; i < 6; i++) tick()
   check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
   check(lit('Cell') === 6 && lit('Pip') === 6, 'all chambers relit')
+  check(chargedCrystals() === 6, 'crown refilled')
   tick()
   check(ammo === 5 && bolts.length === 1, 'resume firing after desktop reload')
   mouse = false

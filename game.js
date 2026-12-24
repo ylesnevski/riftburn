@@ -8,6 +8,7 @@ import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
 import { createMarrow } from './marrow.js'
 import cover from './assets/cover.json'
+import { createCrown } from './crown.js'
 import './style.css'
 
 // Renderer and player rig
@@ -286,41 +287,32 @@ halo(dot, 0, 0, 0, 6, 0x00eaff)
 scene.add(dot)
 dot.visible = false
 
-// Shared HUD
-// The desktop reads the DOM. VR displays the same text on a canvas texture.
-const display = document.createElement('canvas')
-display.width = 1024
-display.height = 128
+// Desktop draws directly to the same canvas used by the XR panel.
+const display = $('crown')
+const paintCrown = createCrown(display)
 const texture = new T.CanvasTexture(display)
 texture.colorSpace = T.SRGBColorSpace
+texture.generateMipmaps = false
+texture.minFilter = T.LinearFilter
 const panel = new T.Mesh(
-  new T.PlaneGeometry(1.35, 0.169),
-  new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false })
+  new T.PlaneGeometry(1.35, 1.35 * display.height / display.width),
+  new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false })
 )
 panel.renderOrder = 10
 panel.visible = false
 rig.add(panel)
 let label = ''
 
-function ui(message) {
-  if (label === message) return
-  label = message
-  $('stats').textContent = message
-  const ctx = display.getContext('2d')
-  ctx.clearRect(0, 0, 1024, 128)
-  ctx.fillStyle = '#100c19ce'
-  ctx.fillRect(0, 10, 1024, 108)
-  ctx.fillStyle = hp <= 25 ? '#ff6644' : '#afffff'
-  ctx.font = 'bold 46px sans-serif'
-  ctx.textAlign = 'center'
-  const [stats, hint] = message.split('\n')
-  ctx.fillText(stats, 512, hint ? 56 : 81, 980)
-  if (hint) {
-    ctx.fillStyle = '#ffcb65'
-    ctx.font = 'bold 36px sans-serif'
-    ctx.fillText(hint, 512, 102, 980)
+function ui(message, mode = 'info', countdown = 0) {
+  if (label !== message) {
+    label = message
+    $('stats').textContent = message
   }
-  texture.needsUpdate = true
+  const changed = paintCrown({
+    message, mode, hp, wave, kills, ammo, reload: reloadTime / reloadSeconds,
+    heal: healTime, damage, countdown, vr
+  })
+  if (changed && vr) texture.needsUpdate = true
 }
 
 // Synthesized sound effects
@@ -419,7 +411,6 @@ function clear() {
   muzzle(0)
   damage = cool = 0
   gun.position.z = 0
-  panel.material.color.set(0xffffff)
   if (state !== 'playing') for (const k of kits) scene.remove(k.group)
 }
 
@@ -444,7 +435,7 @@ function showStats() {
   const reloadHint = vr ? 'POINT DOWN TO RELOAD' : 'PRESS R TO RELOAD'
   const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
-  ui(hint ? stats + '\n' + hint : stats)
+  ui(hint ? stats + '\n' + hint : stats, 'playing', waveAt ? remaining : 0)
 }
 
 // Pick spawn sites after the countdown because the player can move during it.
@@ -532,7 +523,7 @@ function menu() {
   camera.fov = 56
   camera.updateProjectionMatrix()
   $('play').disabled = false
-  $('play').textContent = 'PLAY DESKTOP  ↗'
+  $('play').textContent = 'PLAY DESKTOP'
 }
 
 menu()
@@ -548,7 +539,7 @@ function finish(win) {
     ' KILLS  /  ' +
     (vr ? 'Trigger' : 'Click') +
     ' to retry'
-  ui(result)
+  ui(result, win ? 'win' : 'loss')
   sound(win ? 760 : 88, 0.9)
 }
 
@@ -1038,7 +1029,7 @@ function update(dt, t, frame) {
   // Keep movement and Havok active after the match, but stop combat.
   if (state === 'over') {
     animateMarrow(dt, t, ammo, 0, 0, vr)
-    ui(result)
+    ui(result, hp > 0 ? 'win' : 'loss')
     return
   }
   sight()
@@ -1064,13 +1055,13 @@ function update(dt, t, frame) {
     muzzle(Math.max(0, (cool - 0.045) / 0.1) ** 2)
     gun.position.z = Math.max(0, cool) * 0.24
   }
-  panel.material.color.set(damage > 0.22 ? 0xff4433 : 0xffffff)
   combat(dt, t)
 }
 
 // Render loop
 // Cap the simulation step after slow frames. Shadows update on a separate
 // schedule to limit the cost of rendering the arena in VR.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let last = 0,
   nextShadow = 0
 renderer.setAnimationLoop((ms, frame) => {
@@ -1087,8 +1078,14 @@ renderer.setAnimationLoop((ms, frame) => {
     nextShadow = t + (vr ? 1 / 24 : 1 / 40)
   }
   if (state === 'menu') {
-    hero.position.y = 2 + Math.sin(t * 1.6) * 0.12
-    hero.rotation.y = -0.42 + 0.1 * Math.sin(t)
+    const narrow = camera.aspect <= 1.2
+    const idle = reducedMotion.matches ? 0 : t
+    camera.rotation.y = narrow ? 0 : 0.19
+    hero.position.x = narrow ? 0 : 6 * Math.tan(Math.atan(0.235 * camera.aspect) - camera.rotation.y)
+    hero.position.y = (narrow ? 4.45 : 2.2) + Math.sin(idle * 1.6) * 0.12
+    hero.scale.setScalar(narrow ? 0.94 : Math.min(1.86, camera.aspect * 1.1))
+    hero.rotation.y = (narrow ? 0 : -0.42) + 0.1 * Math.sin(idle)
+    foldBloom(hero, 0.14 * (1 + Math.sin(idle * 1.15)))
   } else update(dt, t, frame)
   // Finish the final enemy's animation even during a countdown or victory.
   if (state !== 'menu') enemyEffects.update(dt, head)

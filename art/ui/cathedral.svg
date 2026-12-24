@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 78">
+ <defs>
+  <linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff5c3"/><stop offset=".23" stop-color="#a05c28"/><stop offset=".42" stop-color="#ffdf91"/><stop offset=".73" stop-color="#905024"/><stop offset="1" stop-color="#ffd689"/></linearGradient>
+  <g id="wing" stroke="url(#g)" stroke-width="1.8" fill="#1e1210">
+    <path d="M296 61H122L99 44H34L97 40 122 24H240Q278 26 300 2V61"/>
+    <path d="M237 24Q280 24 300 2Q277 28 278 60H259Q268 31 237 24Z" fill="url(#g)"/>
+    <path d="M262 22Q278 34 266 52Q295 34 288 14M265 19Q251 6 241 24" fill="none"/>
+    <path d="M292 50L300 25V63Z" fill="#ffac26"/>
+    <path d="M89 42L99 31 110 42 99 53Z" fill="#bd6822"/><path d="M94 42L99 36 105 42 99 48Z" fill="#ffe490"/>
+  </g>
+ </defs>
+ <use href="#wing"/><use href="#wing" transform="translate(600) scale(-1 1)"/>
+ <path d="M148 42H452" stroke="#1b1110" stroke-width="35"/>
+ <path d="M124 24H476M124 61H476" stroke="#c38842"/>
+</svg>

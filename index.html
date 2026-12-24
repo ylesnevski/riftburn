@@ -3,17 +3,16 @@
 <body>
 
 <main id="menu">
-<header><svg viewBox="0 0 42 36" width="40" fill="#ff5927"><path d="M0 0h9l12 22L33 0h9L24 35h-6zM15 0h12l-6 13z"/></svg>RIFTBURN <span>/</span> ARENA FPS</header>
 <section>
 <div class="tag" id="tag">SECTOR 01 &nbsp; / &nbsp; THE OSSUARY</div>
-<h1 id="title">RIFT<b>BURN</b></h1>
+<h1 id="title"><img src="./art/ui/riftburn.png" alt="Riftburn"></h1>
 <p id="info">Survive three waves. Seal the rift.</p>
 <div class="buttons"><button disabled id="play">LOADING</button><button disabled id="vr">CHECKING VR</button></div>
-<div id="status"></div>
+<div id="status" role="status"></div>
 </section>
 <footer><strong id="layout">RIGHT CONTROLLER</strong><span id="controls">Stick &nbsp; MOVE &nbsp; / &nbsp; Grip + stick &nbsp; TURN &nbsp; / &nbsp; Trigger &nbsp; FIRE &nbsp; / &nbsp; A &nbsp; JUMP</span></footer>
 </main>
-<div id="hud" hidden><div id="stats"></div></div>
+<div id="hud" hidden><canvas id="crown" aria-hidden="true"></canvas><div id="stats"></div></div>
 <div id="hit"></div>
 <script type="module" src="/game.js"></script>
 </body></html>
