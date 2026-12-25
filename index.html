@@ -16,6 +16,12 @@
 </section>
 <footer><strong id="layout">VR</strong><span id="controls">B or Y &nbsp; SETTINGS</span></footer>
 </main>
+<dialog id="pause" aria-labelledby="pauseTitle">
+  <h2 id="pauseTitle">Game paused</h2>
+  <button id="resume" autofocus>Resume</button>
+  <button id="pauseOptions">Settings</button>
+  <button id="quit">Quit to main menu</button>
+</dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <h2 id="settingsTitle">Settings</h2>
   <div id="choices"></div>
@@ -40,7 +46,7 @@
     <svg viewBox="0 0 32 32"><path d="M16 23V5M7 14l9-9 9 9M6 27h20"/></svg>
     Jump
   </button>
-  <button id="backMenu" data-action="menu" aria-label="Return to menu">
+  <button id="backMenu" data-action="menu" aria-label="Pause game">
     <svg viewBox="0 0 32 32"><path d="M5 8h22M5 16h22M5 24h22"/></svg>
   </button>
 </div>

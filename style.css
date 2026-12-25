@@ -120,20 +120,25 @@ body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
   #menu button { min-height:40px }
 }
 
-#options,#done {
+#options,#done,#pause button {
   height:44px; width:auto; padding:0 20px; font:600 17px 'Barlow Condensed',sans-serif;
   letter-spacing:.08em; text-transform:uppercase; border-radius:6px
 }
 #options { position:absolute; z-index:1; top:14px; right:14px; display:flex; align-items:center; gap:9px }
 #options svg { width:20px; stroke:currentColor; stroke-width:1.75; fill:none }
-#options::before,#options::after,#done::before,#done::after { display:none }
-#settings {
+#options::before,#options::after,#done::before,#done::after,#pause button::before,#pause button::after { display:none }
+#settings,#pause {
   color:#fff1d2; width:min(460px,94vw); max-height:94dvh; padding:24px;
   background:radial-gradient(ellipse at top,#39201c,#160f17 58%); border:1px solid #d5a361;
   border-radius:10px; box-shadow:0 16px 70px #000b,inset 0 0 0 4px #1d1516,inset 0 0 0 5px #90633977
 }
-#settings::backdrop { background:#0b060ac9; backdrop-filter:blur(5px) }
-#settings h2 { font:normal 30px Georgia,serif; color:#ffe2ae; margin:0 0 16px; text-align:center }
+#settings::backdrop,#pause::backdrop { background:#0b060ac9; backdrop-filter:blur(5px) }
+#settings h2,#pause h2 { font:normal 30px Georgia,serif; color:#ffe2ae; margin:0 0 16px; text-align:center }
+#pause { width:min(340px,92vw) }
+#pause[open] { display:grid; gap:12px }
+#pause h2 { margin-bottom:6px }
+#pause button { width:100% }
+#pause button:focus-visible { outline:2px solid #85faff; outline-offset:2px }
 #settings h3 {
   color:#edb76c; text-transform:uppercase; font-size:14px; letter-spacing:.16em;
   margin:12px 0 4px; display:flex; align-items:center; gap:10px
@@ -144,7 +149,7 @@ body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
 .choice label { position:relative; flex:1; text-align:center; cursor:pointer }
 .choice input { position:absolute; opacity:0 }
 .choice span { display:block; line-height:36px; border-radius:3px; color:#e7ceb1; font-size:17px }
-.choice input:checked + span,#done { background:linear-gradient(#ffe8af,#dfa65c); color:#2c160b }
+.choice input:checked + span,#done,#resume { background:linear-gradient(#ffe8af,#dfa65c); color:#2c160b }
 .choice input:focus-visible + span { outline:2px solid #85faff; outline-offset:2px }
 #mapping { font-size:16px; color:#ebd1b3; margin:10px 0 18px; min-height:2.5em }
 #done { width:100% }

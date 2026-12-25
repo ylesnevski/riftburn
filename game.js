@@ -39,6 +39,8 @@ function resize() {
   camera.updateProjectionMatrix()
   renderer.setPixelRatio(Math.min(1.6, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight)
+  // Resizing clears the drawing buffer even when the game loop is paused.
+  if ($('pause').open) renderer.render(scene, camera)
 }
 window.onresize = resize
 resize()
@@ -513,13 +515,15 @@ function selectArena(index) {
 }
 
 const coarse = matchMedia('(pointer: coarse)')
-const touch = createTouchControls($('touch'), menu)
+const pauseDialog = $('pause')
+const touch = createTouchControls($('touch'), pauseGame)
 const settings = createSettings()
 const prefs = settings.prefs
 const vrSettings = createVrSettings(rig, settings)
 const fps = createFpsCounter(rig)
 const turnVr = createTurn()
 let pausedAt = 0, releaseTrigger = false
+let pausedMs = 0
 let mobile = false, gameFullscreen = false, landscapeLocked = false
 
 function start(local, orientation, index = 0) {
@@ -567,6 +571,7 @@ function start(local, orientation, index = 0) {
 }
 
 function menu() {
+  pauseDialog.close()
   vrSettings.mesh.visible = false
   releaseTrigger = false
   touch.reset()
@@ -602,6 +607,47 @@ function menu() {
 }
 
 menu()
+
+function resetInput() {
+  touch.reset()
+  mouse = false
+  reloadRequested = false
+  keys.clear()
+}
+
+function pauseGame() {
+  if (vr || state === 'menu' || pauseDialog.open) return
+  pausedAt = performance.now()
+  resetInput()
+  $('touch').hidden = true
+  fps(pausedAt, false, false)
+  pauseDialog.showModal()
+  if (document.pointerLockElement) document.exitPointerLock()
+}
+
+function shiftDeadlines() {
+  const elapsed = performance.now() - pausedAt
+  if (waveAt) waveAt += elapsed
+  if (retryAt) retryAt += elapsed
+  if (blastUntil) blastUntil += elapsed
+  return elapsed
+}
+
+function resumeGame() {
+  if (!pauseDialog.open) return
+  pausedMs += shiftDeadlines()
+  pauseDialog.close()
+  if (mobile) $('touch').hidden = false
+  else renderer.domElement.requestPointerLock?.()?.catch(() => {})
+}
+
+$('resume').onclick = resumeGame
+$('pauseOptions').onclick = () => settings.dialog.showModal()
+$('quit').onclick = menu
+pauseDialog.oncancel = (e) => {
+  e.preventDefault()
+  resumeGame()
+}
 
 function finish(win) {
   if (win && arenaIndex === 0) {
@@ -663,31 +709,33 @@ renderer.domElement.onclick = () => {
     renderer.domElement.requestPointerLock?.()?.catch(() => {})
 }
 document.onpointerlockchange = () => {
-  if (!vr && !mobile && !document.pointerLockElement && state !== 'menu') menu()
+  if (!vr && !mobile && !pauseDialog.open && !document.pointerLockElement && state !== 'menu') menu()
 }
 document.onfullscreenchange = () => {
   if (gameFullscreen && !document.fullscreenElement) {
+    gameFullscreen = false
+    if (pauseDialog.open) return
     if (document.pointerLockElement) document.exitPointerLock()
     menu()
   }
 }
 window.onkeydown = (e) => {
   if (settings.dialog.open) return
+  if (e.code === 'KeyM' && !vr && state !== 'menu') {
+    if (!e.repeat) pauseDialog.open ? resumeGame() : pauseGame()
+    return
+  }
+  if (pauseDialog.open) return
   keys.add(e.code)
   if (!vr && state === 'playing' && e.code === 'KeyR' && !e.repeat) reloadRequested = true
   if (e.code === 'Escape' && !vr) menu()
 }
 window.onkeyup = (e) => keys.delete(e.code)
-window.onblur = () => {
-  touch.reset()
-  mouse = false
-  reloadRequested = false
-  keys.clear()
-}
+window.onblur = resetInput
 
 // Standard browser Back/Forward buttons use 3/4. Also accept extra buttons 5/6.
 function desktopButton(e) {
-  if (vr || mobile || state === 'menu') return
+  if (vr || mobile || pauseDialog.open || state === 'menu') return
   const down = e.type === 'mousedown'
   if (e.button === 0) mouse = down
   if (e.button < 2 || e.button > 6) return
@@ -701,7 +749,7 @@ window.oncontextmenu = window.onauxclick = (e) => {
   if (!vr && state !== 'menu') e.preventDefault()
 }
 window.onmousemove = (e) => {
-  if (!vr && state !== 'menu' && document.pointerLockElement) {
+  if (!vr && !pauseDialog.open && state !== 'menu' && document.pointerLockElement) {
     camera.rotation.y -= e.movementX * 0.002
     camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - e.movementY * 0.002, -1.45, 1.45)
   }
@@ -715,7 +763,7 @@ if (!supported) {
   $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
-    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Esc  Menu'
+    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   M  Pause   /   Esc  Menu'
 }
 if (coarse.matches && !supported) {
   $('layout').textContent = 'MOBILE'
@@ -1095,9 +1143,7 @@ function update(dt, t, frame) {
       return
     }
     if (wasOpen) {
-      const elapsed = performance.now() - pausedAt
-      if (waveAt) waveAt += elapsed
-      if (retryAt) retryAt += elapsed
+      shiftDeadlines()
       releaseTrigger = true
     }
     controls = vrControls(pads, prefs)
@@ -1252,7 +1298,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let last = 0,
   nextShadow = 0
 renderer.setAnimationLoop((ms, frame) => {
-  const t = ms * 0.001,
+  if (pauseDialog.open) return
+  const t = (ms - pausedMs) * 0.001,
     dt = Math.min(0.05, Math.max(0, t - last))
   last = t
   sparks.position.y = ((t * 0.45) % 10) - 5
