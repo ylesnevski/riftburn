@@ -424,7 +424,7 @@ async function exerciseRounds() {
   start()
   gunPose.position.set(0.2, 1.25, -0.3)
   check(panel.material.depthTest && !panel.material.depthWrite, 'VR panel respects gun depth')
-  for (const [pitch, visible] of [[0, false], [-44, false], [-45, true], [-44, true], [-41, false], [0, false]]) {
+  for (const [pitch, visible] of [[0, false], [-29, false], [-30, true], [-29, true], [-26, false], [0, false]]) {
     headset.setFromAxisAngle(new V(1, 0, 0), T.MathUtils.degToRad(pitch))
     update(0.04, 1, frame)
     check(panel.visible === visible, 'VR panel at pitch ' + pitch)

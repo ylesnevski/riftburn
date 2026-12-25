@@ -313,8 +313,8 @@ const panel = new T.Mesh(
   new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: true, depthWrite: false })
 )
 const gaze = new V()
-const showHudY = -Math.sin(T.MathUtils.degToRad(45))
-const hideHudY = -Math.sin(T.MathUtils.degToRad(42))
+const showHudY = -Math.sin(T.MathUtils.degToRad(30))
+const hideHudY = -Math.sin(T.MathUtils.degToRad(27))
 panel.renderOrder = 10
 panel.visible = false
 rig.add(panel)
@@ -1000,7 +1000,7 @@ function update(dt, t, frame) {
     // Keep instructions readable when the player can't yet control the gun.
     const prompt = !pose || state === 'ready' || state === 'over'
     gaze.set(0, 0, -1).applyQuaternion(q)
-    // A small gap between thresholds prevents flicker near 45 degrees.
+    // A small gap between thresholds prevents flicker near the cutoff.
     panel.visible = prompt || gaze.y <= (panel.visible ? hideHudY : showHudY)
     panel.quaternion.copy(q)
     // Bring the panel closer to avoid the floor while preserving angular size.
