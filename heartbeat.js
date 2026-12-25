@@ -1,3 +1,5 @@
+import { vibrate } from './input.js'
+
 // A short bass impact plus a quieter upper resonance for headset speakers.
 function thump(audio, second) {
   const now = audio.currentTime
@@ -20,15 +22,6 @@ function thump(audio, second) {
     oscillator.stop(now + duration)
   }
   return gain
-}
-
-// A controller can disconnect between sampling its pose and issuing a pulse.
-async function vibrate(haptic, second) {
-  try {
-    await haptic.pulse(second ? 0.09 : 0.16, second ? 32 : 48)
-  } catch {
-    // Audio and visuals continue if the runtime rejects a vibration.
-  }
 }
 
 export function createHeartbeat() {
@@ -60,7 +53,7 @@ export function createHeartbeat() {
       phase %= 1
       pulse = second ? 0.6 : 1
       if (audio) output = thump(audio, second)
-      if (haptic?.pulse) vibrate(haptic, second)
+      vibrate(haptic, second ? 'echo' : 'heartbeat')
     } else pulse *= Math.exp(-13 * dt)
     return pulse
   }

@@ -1,8 +1,16 @@
 import { chromium } from 'playwright-core'
-import { motion, readRight } from './input.js'
+import { motion, readRight, vibrate } from './input.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawnSites, collect } from './balance.js'
+
+// Weapon cues take priority when heartbeat pulses fall on the same frame.
+const taps = []
+const actuator = { pulse: (power, ms) => taps.push(ms) }
+for (const cue of ['reload', 'heartbeat', 'shot', 'echo']) await vibrate(actuator, cue)
+assert.deepEqual(taps, [115, 35])
+await vibrate(undefined, 'shot')
+await vibrate({ pulse: () => Promise.reject(new Error('disconnected')) }, 'reload')
 
 // Check the largest wave across a grid of player positions.
 for (let x = -11; x <= 11; x += 0.25)

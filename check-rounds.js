@@ -529,9 +529,15 @@ async function exerciseRounds() {
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'recovery rearms warning')
   start()
   check(!pulse.value, 'restart stops heartbeat')
-  ammo = 1
+  const weaponTaps = []
+  source.gamepad.hapticActuators = [{ pulse: (power, ms) => weaponTaps.push({ power, ms }) }]
+  ammo = 2
   source.gamepad.buttons[0].value = 1
   update(0.01, 1, frame)
+  check(ammo === 1 && weaponTaps.length === 1, 'one kick for first shot')
+  for (let i = 0; i < 4; i++) update(0.04, 1, frame)
+  check(weaponTaps.length === 2 && weaponTaps.every(tap => tap.ms <= 50 && tap.power > 0.2),
+    'held trigger kicks once per shot')
   check(!ammo && feedback.prompt.visible && feedback.prompt.name === 'POINT UP TO RELOAD', 'final shot reminder')
   source.gamepad.buttons[0].value = 0
   for (let i = 0; i < 51; i++) update(0.04, 1, frame)
@@ -539,6 +545,7 @@ async function exerciseRounds() {
   source.gamepad.buttons[0].value = 1
   update(0.01, 1, frame)
   check(feedback.prompt.name === 'POINT UP TO RELOAD', 'dry trigger repeats reminder')
+  check(weaponTaps.length === 2, 'empty trigger has no shot vibration')
   source.gamepad.buttons[0].value = 0
   finish(false)
   update(0.01, 1, frame)
@@ -557,18 +564,22 @@ async function exerciseRounds() {
   gunPose.orientation.identity()
   update(0.04, 1, frame)
   check(!reloadTime && !lit('Pip') && !lit('Cell'), 'cancelled reload restores lights')
+  check(weaponTaps.length === 2, 'cancelled reload has no vibration')
   dryClickPending = true
   for (const cue of ['empty', 'reload']) {
     audio = new OfflineAudioContext(1, 24000, 48000)
     if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), 1.1)
     for (let i = 0; i < 13; i++) update(0.04, 1, frame)
     check(ammo === (cue === 'empty' ? 0 : 6), 'right-controller reload')
+    check(weaponTaps.length === (cue === 'empty' ? 2 : 3), 'only completed reload vibrates')
     const clip = await audio.startRendering()
     check(
       clip.getChannelData(0).some((sample) => Math.abs(sample) > 0.02),
       cue + ' audio'
     )
   }
+  check(weaponTaps[2].ms > 2 * weaponTaps[0].ms && weaponTaps[2].power < weaponTaps[0].power,
+    'reload pulse is longer and softer than a shot')
   // Render the actual heartbeat at each extreme, stepping VR feedback at
   // 100 Hz so the recorded peaks can be compared to the shader pulses.
   for (const [health, bpm] of [[25, 72], [1, 144]]) {

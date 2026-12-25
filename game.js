@@ -2,7 +2,7 @@
 // calls update() for gameplay and renders both desktop and headset views.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { motion, readRight } from './input.js'
+import { motion, readRight, vibrate } from './input.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
@@ -779,7 +779,7 @@ const back = new V(0, 0, -1)
 
 // Use the gun's world-space direction from sight(), independent of head tilt.
 // A desktop tap commits to the reload. VR requires holding the muzzle up.
-function updateMagazine(dt, trigger, pressed) {
+function updateMagazine(dt, trigger, pressed, haptic) {
   reloadHintTime = Math.max(0, reloadHintTime - dt)
   const raised = vr && direction.y >= reloadAngle
   const reloading = vr
@@ -804,6 +804,7 @@ function updateMagazine(dt, trigger, pressed) {
       ammo = magazineSize
       reloadTime = 0
       raisedAfterReload = vr
+      vibrate(haptic, 'reload')
       mechanism(1450, 260, 0.1)
       mechanism(720, 1440, 0.16, 0.06)
     }
@@ -811,7 +812,10 @@ function updateMagazine(dt, trigger, pressed) {
   }
   reloadTime = 0
   if (raisedAfterReload || !trigger || !ammo) return false
-  if (cool <= 0) fire()
+  if (cool <= 0) {
+    fire()
+    vibrate(haptic, 'shot')
+  }
   return true
 }
 
@@ -1109,7 +1113,7 @@ function update(dt, t, frame) {
   // Weapon cooldown, recoil and damage feedback
   cool -= dt
   damage = Math.max(0, damage - dt)
-  const firing = updateMagazine(dt, controls.fire, pressed)
+  const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic)
   animateMarrow(dt, t, ammo, reloadTime / reloadSeconds, Math.max(0, cool / shotInterval), vr)
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)

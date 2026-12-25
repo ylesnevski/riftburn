@@ -1,6 +1,29 @@
 import { StatefulGamepad, loadInputProfile } from '@iwsdk/xr-input'
 let pad
 
+const pulses = {
+  shot: [0.55, 35],
+  reload: [0.32, 115],
+  heartbeat: [0.16, 48],
+  echo: [0.09, 32],
+}
+const weaponUntil = new WeakMap()
+
+export async function vibrate(haptic, cue) {
+  if (!haptic?.pulse) return
+  const [power, ms] = pulses[cue]
+  // A new pulse replaces the current one. Keep the heartbeat from cutting
+  // short a weapon cue, but let the next shot interrupt any vibration.
+  const now = performance.now()
+  if (cue === 'shot' || cue === 'reload') weaponUntil.set(haptic, now + ms)
+  else if (now < weaponUntil.get(haptic)) return
+  try {
+    await haptic.pulse(power, ms)
+  } catch {
+    // The controller can disconnect after the pose was sampled.
+  }
+}
+
 // A reconnect can replace the input source. Rebuild the SDK wrapper only
 // when that happens, with raw WebXR values as a fallback.
 export function readRight(source) {
