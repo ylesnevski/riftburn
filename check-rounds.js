@@ -495,18 +495,27 @@ async function exerciseRounds() {
   }
   check(feedback.prompt.visible && feedback.prompt.name.includes('WAVE 1'), 'wave countdown')
   const strength = feedback.vignette.material.uniforms.strength.value
-  hurt(80)
+  hurt(75)
   update(0.01, 1, frame)
-  check(strength.x > 0 && strength.z > 0, 'hit and critical health')
-  update(0.4, 1, frame)
-  check(!strength.x && strength.z > 0, 'critical edges remain after burst')
+  check(strength.x > 0 && strength.z >= 0.4, 'hit and critical health')
+  check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'threshold warning at 25 HP')
+  for (let i = 0; i < 10; i++) update(0.04, 1, frame)
+  check(strength.x > 0, 'damage burst still visible after 400 ms')
+  for (let i = 0; i < 42; i++) update(0.04, 1, frame)
+  check(!strength.x && strength.z > 0 && !feedback.health.visible, 'only critical edges remain')
+  hurt(5)
+  update(0.01, 1, frame)
+  check(!feedback.health.visible, 'more damage below threshold does not repeat warning')
   hp = 88
   rig.position.set(kits[0].x, 0, kits[0].z)
   update(0.01, 1, frame)
-  check(!strength.z && strength.y > 0 && feedback.heal.visible && feedback.heal.name === '+12 HP',
+  check(!strength.z && strength.y > 0 && feedback.health.visible && feedback.health.name === '+12 HP',
     'green recovery shows capped gain')
   for (let i = 0; i < 31; i++) update(0.04, 1, frame)
-  check(!feedback.heal.visible && !feedback.vignette.visible, 'healing feedback expires')
+  check(!feedback.health.visible && !feedback.vignette.visible, 'healing feedback expires')
+  hurt(80)
+  update(0.01, 1, frame)
+  check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'recovery rearms warning')
   start()
   ammo = 1
   source.gamepad.buttons[0].value = 1
