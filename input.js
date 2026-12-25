@@ -5,6 +5,7 @@ const pulses = {
   hit: [0.85, 65],
   heal: [0.22, 180],
   shot: [0.55, 35],
+  dryFire: [0.28, 12],
   reload: [0.32, 115],
   heartbeat: [0.16, 48],
   echo: [0.09, 32],
@@ -15,7 +16,7 @@ export async function vibrate(haptic, cue) {
   if (!haptic?.pulse) return
   const [power, ms] = pulses[cue]
   // A new pulse replaces the current one. Don't let a heartbeat cut short
-  // a hit, pickup, shot or reload.
+  // a hit, pickup or weapon cue.
   const now = performance.now()
   if (cue === 'heartbeat' || cue === 'echo') {
     if (now < suppressHeartbeatUntil.get(haptic)) return

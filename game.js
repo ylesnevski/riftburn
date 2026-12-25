@@ -791,7 +791,11 @@ function updateMagazine(dt, trigger, pressed, haptic) {
   reloadRequested = false
   if (!raised || !trigger) raisedAfterReload = false
   if (!ammo && (pressed || (dryClickPending && cool <= 0))) {
-    if (vr && pressed) reloadHintTime = 2
+    // The automatic empty sound after the final shot has no trigger click.
+    if (vr && pressed) {
+      reloadHintTime = 2
+      vibrate(haptic, 'dryFire')
+    }
     emptyClick()
     dryClickPending = false
   }

@@ -555,13 +555,25 @@ async function exerciseRounds() {
   check(weaponTaps.length === 2 && weaponTaps.every(tap => tap.ms <= 50 && tap.power > 0.2),
     'held trigger kicks once per shot')
   check(!ammo && feedback.prompt.visible && feedback.prompt.name === 'POINT UP TO RELOAD', 'final shot reminder')
+  for (let i = 0; i < 5; i++) update(0.04, 1, frame)
+  check(weaponTaps.length === 2, 'holding through the last shot does not click')
   source.gamepad.buttons[0].value = 0
   for (let i = 0; i < 51; i++) update(0.04, 1, frame)
   check(!reloadHintTime && feedback.prompt.name !== 'POINT UP TO RELOAD', 'reload reminder expires')
   source.gamepad.buttons[0].value = 1
   update(0.01, 1, frame)
   check(feedback.prompt.name === 'POINT UP TO RELOAD', 'dry trigger repeats reminder')
-  check(weaponTaps.length === 2, 'empty trigger has no shot vibration')
+  const shotTap = weaponTaps[0], dryTap = weaponTaps[2]
+  check(weaponTaps.length === 3 && dryTap.ms > 0 && dryTap.ms < shotTap.ms / 2 &&
+    dryTap.power > 0 && dryTap.power < shotTap.power, 'short, lighter dry fire click')
+  for (let i = 0; i < 5; i++) update(0.04, 1, frame)
+  check(weaponTaps.length === 3, 'no repeated clicks while held empty')
+  source.gamepad.buttons[0].value = 0
+  update(0.01, 1, frame)
+  source.gamepad.buttons[0].value = 1
+  update(0.01, 1, frame)
+  check(weaponTaps.length === 4 && weaponTaps[3].ms === dryTap.ms, 'fresh pull clicks again')
+  weaponTaps.length = 0
   source.gamepad.buttons[0].value = 0
   finish(false)
   update(0.01, 1, frame)
@@ -580,21 +592,21 @@ async function exerciseRounds() {
   gunPose.orientation.identity()
   update(0.04, 1, frame)
   check(!reloadTime && !lit('Pip') && !lit('Cell'), 'cancelled reload restores lights')
-  check(weaponTaps.length === 2, 'cancelled reload has no vibration')
+  check(!weaponTaps.length, 'cancelled reload has no vibration')
   dryClickPending = true
   for (const cue of ['empty', 'reload']) {
     audio = new OfflineAudioContext(1, 24000, 48000)
     if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), 1.1)
     for (let i = 0; i < 13; i++) update(0.04, 1, frame)
     check(ammo === (cue === 'empty' ? 0 : 6), 'right-controller reload')
-    check(weaponTaps.length === (cue === 'empty' ? 2 : 3), 'only completed reload vibrates')
+    check(weaponTaps.length === (cue === 'empty' ? 0 : 1), 'only completed reload vibrates')
     const clip = await audio.startRendering()
     check(
       clip.getChannelData(0).some((sample) => Math.abs(sample) > 0.02),
       cue + ' audio'
     )
   }
-  check(weaponTaps[2].ms > 2 * weaponTaps[0].ms && weaponTaps[2].power < weaponTaps[0].power,
+  check(weaponTaps[0].ms > 2 * shotTap.ms && weaponTaps[0].power < shotTap.power,
     'reload pulse is longer and softer than a shot')
   // Render the actual heartbeat at each extreme, stepping VR feedback at
   // 100 Hz so the recorded peaks can be compared to the shader pulses.
