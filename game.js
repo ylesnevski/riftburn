@@ -2,7 +2,8 @@
 // calls update() for gameplay and renders both desktop and headset views.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { motion, readRight, vibrate } from './input.js'
+import { motion, readController, vrControls, createTurn, vibrate } from './input.js'
+import { createSettings, createVrSettings, createFpsCounter } from './settings.js'
 import { createTouchControls } from './touch.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
@@ -513,9 +514,16 @@ function selectArena(index) {
 
 const coarse = matchMedia('(pointer: coarse)')
 const touch = createTouchControls($('touch'), menu)
+const settings = createSettings()
+const prefs = settings.prefs
+const vrSettings = createVrSettings(rig, settings)
+const fps = createFpsCounter(rig)
+const turnVr = createTurn()
+let pausedAt = 0, releaseTrigger = false
 let mobile = false, gameFullscreen = false, landscapeLocked = false
 
 function start(local, orientation, index = 0) {
+  turnVr(0, prefs.turn, 0)
   healthCue = null
   pistolHud.hide()
   feedback.hide()
@@ -559,6 +567,8 @@ function start(local, orientation, index = 0) {
 }
 
 function menu() {
+  vrSettings.mesh.visible = false
+  releaseTrigger = false
   touch.reset()
   if (landscapeLocked) screen.orientation.unlock()
   landscapeLocked = false
@@ -662,6 +672,7 @@ document.onfullscreenchange = () => {
   }
 }
 window.onkeydown = (e) => {
+  if (settings.dialog.open) return
   keys.add(e.code)
   if (!vr && state === 'playing' && e.code === 'KeyR' && !e.repeat) reloadRequested = true
   if (e.code === 'Escape' && !vr) menu()
@@ -951,6 +962,7 @@ function vaseBlast(origin) {
 
 // Enemy movement, attacks and damage
 function hurt(n, blast = false) {
+  if (prefs.god) return
   // Distinct vase explosions still count during the contact damage cooldown.
   if (damage > 0 && !blast) return
   hp = Math.max(0, hp - n)
@@ -1067,9 +1079,29 @@ function update(dt, t, frame) {
       placeAtSpawn(local, q)
       alignOnFirstView = false
     }
-    const source = Array.from(frame.session.inputSources).find(
-      (s) => s.handedness === 'right' && s.gamepad && !s.hand
-    )
+    fps(t * 1000, prefs.fps, true, local, q)
+    const pads = Array.from(frame.session.inputSources)
+      .filter(s => s.gamepad && !s.hand && (s.handedness === 'left' || s.handedness === 'right'))
+      .map(readController)
+    const wasOpen = vrSettings.mesh.visible
+    vrSettings.update(pads, local, q)
+    if (vrSettings.mesh.visible) {
+      if (!wasOpen) pausedAt = performance.now()
+      panel.visible = aim.visible = dot.visible = false
+      feedback.hide()
+      pistolHud.hide()
+      physics.disablePistol()
+      muzzle(0)
+      return
+    }
+    if (wasOpen) {
+      const elapsed = performance.now() - pausedAt
+      if (waveAt) waveAt += elapsed
+      if (retryAt) retryAt += elapsed
+      releaseTrigger = true
+    }
+    controls = vrControls(pads, prefs)
+    const source = controls?.source
     const pose = source && frame.getPose(source.targetRaySpace, ref)
     // The crown is reserved for instructions and round results in VR.
     panel.visible = !pose || state !== 'playing'
@@ -1087,14 +1119,18 @@ function update(dt, t, frame) {
       reloadTime = 0
       muzzle(0)
       dot.visible = false
-      ui('Connect right controller')
+      ui('Connect ' + prefs.hand + ' controller  /  B or Y for settings')
       return
     }
     aim.position.copy(pose.transform.position)
     aim.quaternion.copy(pose.transform.orientation)
-    controls = readRight(source)
+    if (releaseTrigger) {
+      releaseTrigger = controls.fire
+      controls.fire = false
+    }
     if (state === 'ready') {
-      ui('Stick moves  /  Grip turns  /  A jumps  /  Trigger starts')
+      const sticks = controls.dual ? 'Left moves  /  Right turns' : 'Stick moves  /  Grip turns'
+      ui(sticks + '  /  Trigger starts  /  B or Y settings')
       if (controls.fire && !held) start(local, q)
       held = controls.fire
       return
@@ -1143,7 +1179,7 @@ function update(dt, t, frame) {
   rig.position.y = height
   // Rotate about the tracked head, even when standing off the room origin.
   head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
-  rig.rotation.y += turn * dt
+  rig.rotation.y += vr ? turnVr(controls.turnAxis, prefs.turn, dt) : turn * dt
   const offset = local.clone().applyQuaternion(rig.quaternion)
   const forward = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
   forward.y = 0
@@ -1197,7 +1233,7 @@ function update(dt, t, frame) {
     healthCue = null
   }
   if (vr && state === 'playing') {
-    pistolHud.update(aim, local, hp, wave, kills)
+    pistolHud.update(aim, local, hp, wave, kills, prefs.hand)
     feedback.update(local, q, {
       dt, audio, haptic: controls.haptic, hp, damage, healTime, gained,
       reloadHintTime: reloadTime ? 0 : reloadHintTime,
@@ -1240,7 +1276,8 @@ renderer.setAnimationLoop((ms, frame) => {
     foldBloom(hero, 0.14 * (1 + Math.sin(idle * 1.15)))
   } else update(dt, t, frame)
   // Finish the final enemy's animation even during a countdown or victory.
-  if (state !== 'menu') enemyEffects.update(dt, head, bolts, shots, vr)
+  if (state !== 'menu' && !vrSettings.mesh.visible) enemyEffects.update(dt, head, bolts, shots, vr)
+  if (!vr) fps(ms, prefs.fps && state !== 'menu', false)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
   renderer.render(scene, camera)
 })

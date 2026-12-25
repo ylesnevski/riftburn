@@ -1,12 +1,12 @@
 # Riftburn
 
-An original single-player arena FPS for a right Quest Touch controller. Three.js (Meta's super-three distribution) renders the scene. The Meta Immersive Web SDK's @iwsdk/xr-input package reads the controller profile and gamepad through WebXR. This is a browser game, not a native APK. No AI service or API key is required.
+An original single-player arena FPS for Quest, desktop and mobile browsers. Three.js (Meta's super-three distribution) renders the scene. The Meta Immersive Web SDK's @iwsdk/xr-input package reads the controller profile and gamepad through WebXR. This is a browser game, not a native APK. No AI service or API key is required.
 
 ![Riftburn arena with enemies, health kits and physics-enabled vases](arena.png)
 
 ## Play on Quest
 
-Open [Riftburn on GitHub Pages](https://ylesnevski.github.io/riftburn/) in Quest Browser, choose **Enter VR**, then release and pull the right trigger. The game runs directly in the browser. You can turn off your PC.
+Open [Riftburn on GitHub Pages](https://ylesnevski.github.io/riftburn/) in Quest Browser, choose **Enter VR**, then release and pull the trigger on your gun hand (right by default). The game runs directly in the browser. You can turn off your PC.
 
 ## Local setup
 
@@ -26,13 +26,26 @@ The game models and textures are included. Blender is only needed to edit or reg
 - Run Quest.cmd on a trusted private network. It serves the built dist folder over HTTPS on all interfaces. Open the printed Network URL in Quest Browser on the same Wi-Fi. Stop the server with Ctrl+C when finished. The development certificate is self-signed and the headset may reject it.
 - Alternatively use a developer-enabled Quest with USB debugging authorized and Android platform tools installed. Start the desktop server, run `adb reverse tcp:4173 tcp:4173` and open http://localhost:4173 on Quest. Match the port to the printed address if it differs. A trusted HTTPS static host serving dist at the domain root also works.
 
-Select Enter VR, then release and pull the right trigger. Push the right stick forward/back to move along your horizontal gaze direction, or sideways to strafe. Hold right grip to turn smoothly with horizontal stick input while retaining forward/back movement. Aim with the right controller. Hold the trigger to fire up to six rounds. The right controller gives a short kick for each shot, a lighter click for each fresh trigger pull on empty, and a longer, softer pulse when reloading finishes. The green arc around the rear crystals shows health. Gold diamonds indicate the wave. Roll your right wrist about 30 degrees in either direction to see health, wave and kills beside the gun. Roll back below 20 degrees to hide them. Looking down keeps the view clear. Emptying the gun or pulling the trigger while empty briefly shows a reload hint. Taking damage triggers a sharp vibration and red edges. Collecting a health pack gives a longer, gentle pulse with green edges and a +HP message. A two-second LOW HEALTH warning appears when you drop to 25 HP or less. The red edges pulse with a heartbeat that speeds up from 72 BPM at 25 HP to 144 BPM at 1 HP. On supported controllers, the right hand gets a light vibration with each thump. All three cues stop when health rises above 25 HP. Point the gun at least 50 degrees up for 0.45 seconds to reload. Release the trigger to top up a partial magazine. Spare magazines are unlimited. Release and pull again after a win or loss to restart. There is no teleportation. Start centered in a clear play area and stop if smooth motion causes discomfort.
+## Settings
+
+Open **Settings** on the title screen. Changes are saved in this browser when local storage is available. The **FPS counter** shows rendered frames per second during play. **God mode** prevents damage from enemies and explosions. Both are off by default.
+
+In VR, press **B** or **Y** to pause and open settings. Move either stick up or down to highlight a row. Push left or right to choose an option, or pull a trigger to toggle it. Press B or Y again or select **Done** to return.
+
+- **Two hands** (default) uses the left stick to move and strafe and the right stick to turn. A or X jumps.
+- **One hand** uses the gun controller for movement. Hold grip and tilt the stick sideways to turn. This also works if only the gun controller is connected.
+- **Gun hand** defaults to right. Switching to left transfers aiming, firing, reloading, vibrations and the wrist display to the left controller.
+- **Snap** (default) turns 30 degrees per stick deflection. Return to center before turning again. **Smooth** turns continuously while the stick is tilted.
+
+## Playing in VR
+
+Hold the trigger to fire up to six rounds. The gun controller gives a short kick for each shot, a lighter click for each fresh trigger pull on empty, and a longer, softer pulse when reloading finishes. The green arc around the rear crystals shows health. Gold diamonds indicate the wave. Roll your gun wrist about 30 degrees in either direction to see health, wave and kills beside the gun. Roll back below 20 degrees to hide them. Looking down keeps the view clear. Emptying the gun or pulling the trigger while empty briefly shows a reload hint. Taking damage triggers a sharp vibration and red edges. Collecting a health pack gives a longer, gentle pulse with green edges and a +HP message. A two-second LOW HEALTH warning appears when you drop to 25 HP or less. The red edges pulse with a heartbeat that speeds up from 72 BPM at 25 HP to 144 BPM at 1 HP. On supported controllers, the gun hand gets a light vibration with each thump. All three cues stop when health rises above 25 HP. Point the gun at least 50 degrees up for 0.45 seconds to reload. Release the trigger to top up a partial magazine. Spare magazines are unlimited. Release and pull again after a win or loss to restart. There is no teleportation. Start centered in a clear play area and stop if smooth motion causes discomfort.
 
 The HUD counts down five seconds before each wave. You can move during the countdown. Each of the two arenas has waves of 3, 5 and 7 enemies. Each wave starts at least 9 meters from you. Imps take four hits and Wardens take ten. Each new wave restores up to 25 health. Walk within 1.15 meters of either green kit for up to 40 HP. Each kit is single-use per level and stays available at full health.
 
 Clear the Ossuary and follow the glowing arrows through the blue gate. You enter Frostspire with full health and ammo, fresh kits and a new arrangement of pillars and vases. After a defeat, click or pull the trigger to retry that level. Clear Frostspire to seal the rift. Clicking or pulling the trigger after victory starts a new run in the Ossuary.
 
-Tap **A** on the right controller or **right click** or **Space** on desktop to jump. Release before jumping again. The cyan dot shows the current line of fire. Bolts travel at 24 meters per second and stop at cover, so aim slightly ahead of a moving target.
+Tap **A** on the right controller, **X** on the left, **Jump** on mobile, or **right click** or **Space** on desktop to jump. Release before jumping again. The cyan dot shows the current line of fire. Bolts travel at 24 meters per second and stop at cover, so aim slightly ahead of a moving target.
 
 The sun casts shadows through a single 1536 px shadow map refreshed at most 24 times per second in VR. The portal and weapon use two unshadowed point lights. In VR, a soft light downrange replaces the desktop muzzle burst and the projectile fades in away from the headset. The wall and column halos use one instanced draw instead of a full-screen bloom pass.
 

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core'
-import { motion, readRight, vibrate } from './input.js'
+import { motion, readController, vrControls, createTurn, vibrate } from './input.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawnSites, collect } from './balance.js'
@@ -66,18 +66,31 @@ const source = {
     axes: [0, 0, 1, -1],
   },
 }
-console.log(readRight(source))
-assert(motion(readRight(source)).side > 0)
+console.log(readController(source))
+assert(motion(readController(source)).side > 0)
 source.gamepad.buttons[1].value = 1
 source.gamepad.buttons[0].value = 1
-const c = readRight(source)
+const c = readController(source)
 assert(c.fire && c.grip && motion(c).side === 0 && motion(c).turn < 0 && motion(c).advance > 0)
 assert.equal(c.jump, false)
 source.gamepad.buttons[5] = { pressed: true, touched: true, value: 1 }
-assert.equal(readRight(source).jump, false)
+assert.equal(readController(source).jump, false)
 source.gamepad.buttons[5] = { pressed: false, touched: false, value: 0 }
 source.gamepad.buttons[4] = { pressed: true, touched: true, value: 1 }
-assert.equal(readRight(source).jump, true)
+assert.equal(readController(source).jump, true)
+const right = readController(source)
+const left = { ...right, source: { handedness: 'left' }, x: -0.5, y: 0.25, fire: false, grip: false }
+const dual = vrControls([left, right], { hands: 2, hand: 'left' })
+assert(dual.source === left.source && dual.x === left.x && dual.turnAxis === right.x && !dual.fire)
+const single = vrControls([left, right], { hands: 1, hand: 'right' })
+assert(single.grip && single.fire && single.turnAxis === right.x && !motion(single).side)
+assert.equal(vrControls([left], { hands: 2, hand: 'right' }), undefined)
+const turn = createTurn()
+assert.equal(turn(1, 'snap', 0.01), -Math.PI / 6)
+assert.equal(turn(1, 'snap', 0.01), 0)
+turn(0, 'snap', 0.01)
+assert.equal(turn(-1, 'snap', 0.01), Math.PI / 6)
+assert.equal(turn(1, 'smooth', 0.02), -1.65 * 0.02)
 
 // Smoke-test the production build in Chrome.
 import { preview } from 'vite'
@@ -103,9 +116,17 @@ try {
   await page.waitForSelector('#play:enabled', { timeout: 10000 })
   await page.waitForTimeout(600)
   await page.screenshot({ path: 'menu.png' })
+  await page.click('#options')
+  assert(await page.getByLabel('Two hands', { exact: true }).isChecked())
+  assert(await page.getByLabel('Snap 30°').isChecked())
+  await page.locator('input[name="fps"] + span').last().click()
+  await page.click('#done')
+  await page.reload()
+  await page.waitForSelector('#play:enabled')
   await page.click('#play')
   await page.waitForFunction(() => document.fullscreenElement && document.pointerLockElement)
   assert(await page.isHidden('#touch'))
+  await page.waitForFunction(() => /[0-9]+ FPS/.test(document.querySelector('#fps').textContent))
   await page.waitForFunction(() =>
     document.querySelector('#stats').textContent.includes('STARTS IN 5s')
   )
@@ -134,6 +155,9 @@ try {
     isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 }
   })
   await phone.goto(server.resolvedUrls.local[0])
+  await phone.tap('#options:enabled')
+  await phone.locator('input[name="god"] + span').last().tap()
+  await phone.tap('#done')
   // Headless Chrome can't rotate a device. Verify the request and its
   // ordering while still exercising the browser's real fullscreen API.
   await phone.evaluate(() => {

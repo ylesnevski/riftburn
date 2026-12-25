@@ -105,7 +105,7 @@ export function createPistolHud(gun, rig) {
     dial.visible = stats.visible = false
   }
 
-  function update(aim, eye, hp, wave, kills) {
+  function update(aim, eye, hp, wave, kills, hand = 'right') {
     dial.visible = true
     if (health !== hp || stage !== wave) {
       paintDial(dial, hp, wave)
@@ -135,22 +135,23 @@ export function createPistolHud(gun, rig) {
     }
     towardEye.normalize()
     right.crossVectors(up, towardEye).normalize()
-    let left = 0
+    const side = hand === 'left' ? 1 : -1
+    let extent = 0
     for (const corner of corners) {
       point.copy(corner).applyQuaternion(aim.quaternion)
       const depth = distance - point.dot(towardEye)
       if (depth <= 0.04) continue
       const scale = distance / depth
-      left = Math.min(left, point.dot(right) * scale - 0.038 * Math.abs(1 - scale))
+      extent = Math.max(extent, side * point.dot(right) * scale + 0.038 * Math.abs(1 - scale))
     }
     const halfWidth = stats.geometry.parameters.width / 2
     // Pivot about the cleared edge so facing the viewer cannot swing the
     // middle of the right border back across the barrel.
-    const edge = left - 0.035
+    const edge = side * (extent + 0.035)
     stats.position.copy(aim.position).addScaledVector(right, edge)
-    towardEye.subVectors(eye, stats.position).addScaledVector(right, halfWidth).normalize()
+    towardEye.subVectors(eye, stats.position).addScaledVector(right, -side * halfWidth).normalize()
     right.crossVectors(up, towardEye).normalize()
-    stats.position.addScaledVector(right, -halfWidth)
+    stats.position.addScaledVector(right, side * halfWidth)
     top.crossVectors(towardEye, right)
     stats.quaternion.setFromRotationMatrix(basis.makeBasis(right, top, towardEye))
     if (dirty || count !== kills) {

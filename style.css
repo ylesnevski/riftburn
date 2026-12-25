@@ -119,3 +119,44 @@ body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
 @media (pointer:coarse) {
   #menu button { min-height:40px }
 }
+
+#options,#done {
+  height:44px; width:auto; padding:0 20px; font:600 17px 'Barlow Condensed',sans-serif;
+  letter-spacing:.08em; text-transform:uppercase; border-radius:6px
+}
+#options { position:absolute; z-index:1; top:14px; right:14px; display:flex; align-items:center; gap:9px }
+#options svg { width:20px; stroke:currentColor; stroke-width:1.75; fill:none }
+#options::before,#options::after,#done::before,#done::after { display:none }
+#settings {
+  color:#fff1d2; width:min(460px,94vw); max-height:94dvh; padding:24px;
+  background:radial-gradient(ellipse at top,#39201c,#160f17 58%); border:1px solid #d5a361;
+  border-radius:10px; box-shadow:0 16px 70px #000b,inset 0 0 0 4px #1d1516,inset 0 0 0 5px #90633977
+}
+#settings::backdrop { background:#0b060ac9; backdrop-filter:blur(5px) }
+#settings h2 { font:normal 30px Georgia,serif; color:#ffe2ae; margin:0 0 16px; text-align:center }
+#settings h3 {
+  color:#edb76c; text-transform:uppercase; font-size:14px; letter-spacing:.16em;
+  margin:12px 0 4px; display:flex; align-items:center; gap:10px
+}
+#settings h3::after { content:''; flex:1; height:1px; background:#ab773c80 }
+.choice { display:grid; grid-template-columns:1fr 1.65fr; align-items:center; min-height:50px }
+.choice div { display:flex; background:#0e0a10; border:1px solid #735336; border-radius:6px; padding:3px }
+.choice label { position:relative; flex:1; text-align:center; cursor:pointer }
+.choice input { position:absolute; opacity:0 }
+.choice span { display:block; line-height:36px; border-radius:3px; color:#e7ceb1; font-size:17px }
+.choice input:checked + span,#done { background:linear-gradient(#ffe8af,#dfa65c); color:#2c160b }
+.choice input:focus-visible + span { outline:2px solid #85faff; outline-offset:2px }
+#mapping { font-size:16px; color:#ebd1b3; margin:10px 0 18px; min-height:2.5em }
+#done { width:100% }
+#fps {
+  position:fixed; right:10px; top:10px; padding:6px 9px; color:#96ffe5; background:#100e16d9;
+  font:700 14px monospace; pointer-events:none; border-radius:4px
+}
+@media (max-height:520px) and (min-width:600px) {
+  #settings { width:min(740px,96vw); padding:14px 22px }
+  #settings h2 { font-size:24px; margin:0 }
+  #choices { display:grid; grid-template-columns:1fr 1fr; column-gap:24px }
+  #settings h3 { margin-top:4px }
+  #mapping { margin:6px 0 10px; min-height:0 }
+  #done { height:40px }
+}

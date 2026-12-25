@@ -1,5 +1,5 @@
 import { StatefulGamepad, loadInputProfile } from '@iwsdk/xr-input'
-let pad
+const pads = new WeakMap()
 
 const pulses = {
   hit: [0.85, 65],
@@ -30,24 +30,57 @@ export async function vibrate(haptic, cue) {
 
 // A reconnect can replace the input source. Rebuild the SDK wrapper only
 // when that happens, with raw WebXR values as a fallback.
-export function readRight(source) {
-  if (source !== pad?.inputSource) {
+export function readController(source) {
+  let pad = pads.get(source)
+  if (!pad) {
     try {
       pad = new StatefulGamepad(loadInputProfile(source))
     } catch {
       pad = { inputSource: source }
     }
+    pads.set(source, pad)
   }
   pad.update?.()
   const { axes, buttons } = source.gamepad
   const stick = pad.getAxesValues?.('xr-standard-thumbstick')
   return {
+    source,
     haptic: source.gamepad.hapticActuators?.[0],
     x: stick?.x ?? axes.at(-2) ?? 0,
     y: stick?.y ?? axes.at(-1) ?? 0,
     grip: (pad.getButtonValue?.('xr-standard-squeeze') ?? buttons[1]?.value) > 0.45,
-    jump: !!(pad.getButtonPressed?.('a-button') || buttons[4]?.pressed),
+    jump: !!buttons[4]?.pressed,
+    settings: !!buttons[5]?.pressed,
     fire: (pad.getButtonValue?.('xr-standard-trigger') ?? buttons[0]?.value) > 0.35,
+  }
+}
+
+export function vrControls(pads, prefs) {
+  const gun = pads.find(p => p.source.handedness === prefs.hand)
+  if (!gun) return
+  const left = pads.find(p => p.source.handedness === 'left')
+  const right = pads.find(p => p.source.handedness === 'right')
+  const dual = prefs.hands === 2 && left && right
+  return {
+    ...gun,
+    x: dual ? left.x : gun.x,
+    y: dual ? left.y : gun.y,
+    jump: dual ? left.jump || right.jump : gun.jump,
+    grip: !dual && gun.grip,
+    turnAxis: dual ? right.x : gun.grip ? gun.x : 0,
+    dual: !!dual,
+  }
+}
+
+// Require the stick to return near center before another snap.
+export function createTurn() {
+  let armed = true
+  return (axis, style, dt) => {
+    if (Math.abs(axis) < 0.35) armed = true
+    if (style === 'smooth') return -dead(axis) * 1.65 * dt
+    if (!armed || Math.abs(axis) < 0.7) return 0
+    armed = false
+    return -Math.sign(axis) * Math.PI / 6
   }
 }
 

@@ -394,6 +394,66 @@ async function exerciseRounds() {
     getPose: () => ({ transform: gunPose }),
   }
 
+  // Use both actual input paths, including menu navigation with the off hand.
+  const leftPad = structuredClone(source)
+  leftPad.handedness = 'left'
+  leftPad.targetRaySpace = {}
+  const leftPose = { position: new V(-0.2, 1.3, -0.4), orientation: new T.Quaternion() }
+  const dualFrame = {
+    ...frame, session: { inputSources: [leftPad, source] },
+    getPose: space => ({ transform: space === leftPad.targetRaySpace ? leftPose : gunPose }),
+  }
+  const stepVR = () => update(0.02, 1, dualFrame)
+  start()
+  leftPad.gamepad.axes[3] = -1
+  source.gamepad.axes[2] = 1
+  stepVR()
+  check(rig.position.z < 7 && Math.abs(rig.rotation.y + Math.PI / 6) < 1e-6, 'dual move and snap')
+  const yawAfterSnap = rig.rotation.y
+  stepVR()
+  check(rig.rotation.y === yawAfterSnap, 'held stick does not keep snapping')
+  source.gamepad.axes[2] = leftPad.gamepad.axes[3] = 0
+  const pressButton = index => {
+    leftPad.gamepad.buttons[index].pressed = true
+    stepVR()
+    leftPad.gamepad.buttons[index].pressed = false
+    stepVR()
+  }
+  pressButton(5)
+  check(vrSettings.mesh.visible && !aim.visible, 'Y opens VR settings')
+  const pausedPosition = rig.position.clone()
+  const tilt = (axis, value) => {
+    leftPad.gamepad.axes[axis] = value
+    stepVR()
+    leftPad.gamepad.axes[axis] = 0
+    stepVR()
+  }
+  tilt(3, 1)
+  tilt(2, 1)
+  check(prefs.god && rig.position.equals(pausedPosition), 'god mode selected while paused')
+  pressButton(5)
+  hurt(20)
+  hurt(30, true)
+  check(!vrSettings.mesh.visible && hp === 100 && !damage && !healthCue, 'god mode blocks hits and blasts')
+  settings.select('god', false)
+  settings.select('hand', 'left')
+  settings.select('turn', 'smooth')
+  source.gamepad.axes[2] = -1
+  leftPad.gamepad.buttons[0].value = 1
+  stepVR()
+  check(ammo === 5 && aim.position.equals(leftPose.position), 'left trigger and pose control the gun')
+  check(rig.rotation.y > yawAfterSnap && rig.rotation.y < yawAfterSnap + 0.1, 'right stick turns smoothly')
+  settings.select('hands', 1)
+  leftPad.gamepad.buttons[0].value = 0
+  leftPad.gamepad.buttons[1].value = 1
+  leftPad.gamepad.axes[2] = 1
+  stepVR()
+  check(Math.abs(rig.rotation.y - yawAfterSnap) < 1e-6, 'left-only grip turn ignores right stick')
+  source.gamepad.axes[2] = 0
+  settings.select('hands', 2)
+  settings.select('turn', 'snap')
+  settings.select('hand', 'right')
+
   // A tracked step across the threshold must also work away from the rig origin.
   start()
   finish(true)
