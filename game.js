@@ -513,7 +513,7 @@ function selectArena(index) {
 
 const coarse = matchMedia('(pointer: coarse)')
 const touch = createTouchControls($('touch'), menu)
-let mobile = false, gameFullscreen = false
+let mobile = false, gameFullscreen = false, landscapeLocked = false
 
 function start(local, orientation, index = 0) {
   healthCue = null
@@ -560,6 +560,8 @@ function start(local, orientation, index = 0) {
 
 function menu() {
   touch.reset()
+  if (landscapeLocked) screen.orientation.unlock()
+  landscapeLocked = false
   mobile = false
   $('touch').hidden = true
   document.body.classList.remove('touch')
@@ -616,8 +618,9 @@ function finish(win) {
   sound(win ? 760 : 88, 0.9)
 }
 
-// Desktop controls and pointer lock
-$('play').onclick = (event) => {
+// Fullscreen must be requested during the click. Some browsers allow
+// orientation lock only once the fullscreen transition has finished.
+$('play').onclick = async (event) => {
   mobile = coarse.matches || event.pointerType === 'touch'
   $('touch').hidden = !mobile
   document.body.classList.toggle('touch', mobile)
@@ -625,12 +628,24 @@ $('play').onclick = (event) => {
   start()
   camera.fov = 72
   camera.updateProjectionMatrix()
-  if (mobile) return
   // Request pointer lock first. Fullscreen consumes the click's activation.
-  renderer.domElement.requestPointerLock?.()?.catch(() => {})
+  if (!mobile) renderer.domElement.requestPointerLock?.()?.catch(() => {})
   if (!document.fullscreenElement && document.fullscreenEnabled) {
     gameFullscreen = true
-    document.documentElement.requestFullscreen().catch(() => { gameFullscreen = false })
+    try {
+      await document.documentElement.requestFullscreen(mobile ? { navigationUI: 'hide' } : {})
+    } catch {
+      gameFullscreen = false
+    }
+  }
+  if (mobile && screen.orientation?.lock) {
+    try {
+      await screen.orientation.lock('landscape')
+      if (mobile) landscapeLocked = true
+      else screen.orientation.unlock()
+    } catch {
+      // Keep playing in the current orientation if rotation is unavailable.
+    }
   }
 }
 renderer.domElement.onclick = () => {
@@ -693,7 +708,7 @@ if (!supported) {
 }
 if (coarse.matches && !supported) {
   $('layout').textContent = 'MOBILE'
-  $('controls').textContent = 'Left stick moves  /  Right stick aims  /  Tap to fire'
+  $('controls').textContent = 'Drag left half to move  /  Swipe right half to aim  /  Tap to fire'
   $('status').textContent = ''
   $('vr').hidden = true
 }
@@ -1086,8 +1101,8 @@ function update(dt, t, frame) {
     }
   } else if (mobile) {
     controls = touch.read()
-    camera.rotation.y -= controls.yaw * 2.8 * dt
-    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - controls.pitch * 1.9 * dt, -1.45, 1.45)
+    camera.rotation.y -= controls.yaw * 2.8 * dt + controls.swipeX
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - controls.pitch * 1.9 * dt - controls.swipeY, -1.45, 1.45)
     q.copy(camera.quaternion)
     if (controls.reload && state === 'playing') reloadRequested = true
   } else {

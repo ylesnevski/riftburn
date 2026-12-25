@@ -4,33 +4,49 @@ export function createTouchControls(root, menu) {
   const active = new Map()
   const taps = new Set()
   const axes = { move: [0, 0], look: [0, 0], fire: [0, 0] }
+  let swipeX = 0, swipeY = 0
 
   function drag(e, pointer) {
     const { el, action, x, y, radius } = pointer
     const dx = e.clientX - x, dy = e.clientY - y
     const length = Math.hypot(dx, dy)
     if (length > 8) pointer.moved = true
+    if (pointer.free && !pointer.moved) return
+    // Outside the Aim stick a swipe turns by the distance dragged. Holding
+    // still stops the turn, and releasing before the next frame loses no aim.
+    if (pointer.free && action === 'look') {
+      const sensitivity = 2.4 / Math.min(innerWidth, innerHeight)
+      swipeX += dx * sensitivity
+      swipeY += dy * sensitivity
+      pointer.x = e.clientX
+      pointer.y = e.clientY
+    }
     const scale = 1 / Math.max(radius, length)
     const axis = axes[action]
-    axis[0] = dx * scale
-    axis[1] = dy * scale
+    if (!pointer.free || action !== 'look') {
+      axis[0] = dx * scale
+      axis[1] = dy * scale
+    }
     if (action !== 'fire')
-      el.firstElementChild.style.transform = 'translate(' + axis[0] * radius + 'px,' + axis[1] * radius + 'px)'
+      el.firstElementChild.style.transform = 'translate(' + dx * scale * radius + 'px,' + dy * scale * radius + 'px)'
   }
 
   root.onpointerdown = (e) => {
     if (e.button !== 0) return
-    const el = e.target.closest('[data-action]') || root
-    const action = el.dataset.action || 'tap'
+    // Buttons take precedence. Capture the starting half for the whole drag,
+    // even if the finger crosses the center or slides over another control.
+    const control = e.target.closest('[data-action]')
+    const action = control?.dataset.action || (e.clientX < innerWidth / 2 ? 'move' : 'look')
+    const el = control || root.querySelector('#' + action)
     if (active.has(action)) return
     e.preventDefault()
     root.setPointerCapture(e.pointerId)
-    const pointer = { id: e.pointerId, action, el, x: e.clientX, y: e.clientY }
+    const pointer = { id: e.pointerId, action, el, free: !control, x: e.clientX, y: e.clientY }
     active.set(action, pointer)
     el.classList.add('pressed')
     if (axes[action]) {
       const box = el.getBoundingClientRect()
-      if (action === 'move') {
+      if (action === 'move' && control) {
         pointer.x = box.left + box.width / 2
         pointer.y = box.top + box.height / 2
       }
@@ -66,11 +82,12 @@ export function createTouchControls(root, menu) {
       return
     }
     if (pointer.moved) return
-    if (pointer.action === 'look' || pointer.action === 'tap') taps.add('fire')
+    if (pointer.action === 'look' || pointer.free) taps.add('fire')
     if (pointer.action === 'menu') menu()
   }
   function reset() {
     for (const pointer of active.values()) release(pointer)
+    swipeX = swipeY = 0
     taps.clear()
   }
   function read() {
@@ -79,11 +96,12 @@ export function createTouchControls(root, menu) {
     const aim = active.has('look') ? axes.look : axes.fire
     const curve = v => Math.sign(v) * (Math.max(0, Math.abs(v) - 0.16) / 0.84) ** 1.6
     const controls = {
-      x, y, yaw: curve(aim[0]), pitch: curve(aim[1]),
+      x, y, yaw: curve(aim[0]), pitch: curve(aim[1]), swipeX, swipeY,
       fire: active.has('fire') || taps.has('fire'),
       jump: active.has('jump') || taps.has('jump'),
       reload: taps.has('reload')
     }
+    swipeX = swipeY = 0
     taps.clear()
     return controls
   }

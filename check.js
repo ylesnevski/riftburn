@@ -134,7 +134,17 @@ try {
     isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 }
   })
   await phone.goto(server.resolvedUrls.local[0])
+  // Headless Chrome can't rotate a device. Verify the request and its
+  // ordering while still exercising the browser's real fullscreen API.
+  await phone.evaluate(() => {
+    screen.orientation.lock = async mode => {
+      window.mobileLock = [mode, !!document.fullscreenElement]
+    }
+    screen.orientation.unlock = () => { window.mobileLock = null }
+  })
   await phone.tap('#play:enabled')
+  await phone.waitForFunction(() => window.mobileLock)
+  assert.deepEqual(await phone.evaluate(() => window.mobileLock), ['landscape', true])
   assert(await phone.isVisible('#touch'))
   assert(await phone.evaluate(() => !document.pointerLockElement))
   const session = await phone.context().newCDPSession(phone)
@@ -146,6 +156,16 @@ try {
   const move = await center('#move', 1)
   const look = await center('#look', 2)
   const fire = await center('#fire', 3)
+  // Drag on bare play space with both thumbs, outside all controls.
+  const left = { id: 1, x: 255, y: 190 }
+  const right = { id: 2, x: 540, y: 190 }
+  await gesture('touchStart', left, right)
+  await gesture('touchMove', { ...left, y: 140 }, { ...right, x: 620 })
+  await phone.waitForFunction(() => [...document.querySelectorAll('.stick span')].every(el => el.style.transform))
+  assert.equal(await phone.locator('#touch .stick.pressed').count(), 2)
+  await gesture('touchEnd')
+  await phone.waitForTimeout(200)
+  assert.match(await phone.locator('#stats').innerText(), /AMMO 6\/6/)
   await gesture('touchStart', move, look)
   move.y -= 32
   look.x += 28
@@ -165,6 +185,16 @@ try {
   await phone.tap('#backMenu')
   await phone.waitForSelector('#menu:visible')
   assert(await phone.isHidden('#touch'))
+  await phone.waitForFunction(() => !document.fullscreenElement && window.mobileLock === null)
+  await phone.evaluate(() => {
+    document.documentElement.requestFullscreen = async () => { throw new Error('Fullscreen denied') }
+    screen.orientation.lock = async () => { throw new Error('Rotation denied') }
+  })
+  await phone.tap('#play')
+  await phone.touchscreen.tap(275, 300)
+  await ammoIs(5)
+  await phone.tap('#backMenu')
+  assert(await phone.isVisible('#menu'))
   console.log('Fullscreen, pointer lock, mobile multitouch, fire, reload and rotation passed')
 } finally {
   await browser.close()
