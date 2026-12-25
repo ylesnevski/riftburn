@@ -7,6 +7,7 @@ import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
 import { createMarrow } from './marrow.js'
+import { createPistolHud } from './pistol-hud.js'
 import { arenas, createArenas } from './arenas.js'
 import { createGate } from './gate.js'
 import { createCrown } from './crown.js'
@@ -380,6 +381,7 @@ function emptyClick() {
 
 const magazineSize = 6
 const animateMarrow = createMarrow(gun, magazineSize)
+const pistolHud = createPistolHud(gun, rig)
 halo(gun.getObjectByName('Spark'), 0, 0, 0, 0.11, 0x00eaff)
 const shotInterval = 0.145
 const reloadSeconds = 0.45
@@ -506,6 +508,7 @@ function selectArena(index) {
 }
 
 function start(local, orientation, index = 0) {
+  pistolHud.hide()
   selectArena(index)
   blastUntil = 0
   enemyEffects.reset()
@@ -554,6 +557,7 @@ function menu() {
   mouse = false
   hero.visible = true
   panel.visible = aim.visible = false
+  pistolHud.hide()
   $('menu').hidden = false
   $('hud').hidden = true
   rig.position.set(0, 0, 0)
@@ -979,10 +983,11 @@ function update(dt, t, frame) {
     local = camera.position.clone(),
     q = camera.quaternion.clone()
   if (vr) {
-    if (!frame) return
+    if (!frame) return pistolHud.hide()
     const ref = renderer.xr.getReferenceSpace(),
       view = frame.getViewerPose(ref)
     if (!view) {
+      pistolHud.hide()
       panel.visible = false
       physics.disablePistol()
       return
@@ -1007,6 +1012,7 @@ function update(dt, t, frame) {
     panel.scale.setScalar(1.1 / 1.55)
     panel.position.set(0, prompt ? -0.15 : 0, -1.1).applyQuaternion(q).add(local)
     aim.visible = !!pose
+    if (!pose || state !== 'playing') pistolHud.hide()
     if (!pose) {
       physics.disablePistol()
       reloadTime = 0
@@ -1107,6 +1113,8 @@ function update(dt, t, frame) {
     gun.position.z = Math.max(0, cool) * 0.24
   }
   combat(dt, t)
+  if (vr && state === 'playing') pistolHud.update(aim, local, hp, wave, kills, panel.visible)
+  else pistolHud.hide()
 }
 
 // Render loop

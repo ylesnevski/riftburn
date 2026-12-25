@@ -1,0 +1,133 @@
+import * as T from 'three'
+
+// Each readout uses one depth-tested quad. Upload only when its values change.
+function readout(width, height, meters) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(meters, meters * height / width),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false })
+  )
+  mesh.visible = false
+  return mesh
+}
+
+function paintDial(mesh, hp, wave) {
+  const map = mesh.material.map
+  const c = map.image.getContext('2d')
+  c.clearRect(0, 0, 256, 256)
+  const start = Math.PI * 0.68
+  function arc(radius, width, color, fraction = 1) {
+    c.beginPath()
+    c.arc(128, 128, radius, start, start + 1.64 * Math.PI * fraction)
+    c.lineWidth = width
+    c.strokeStyle = color
+    c.stroke()
+  }
+  arc(103, 23, '#271723')
+  arc(103, 16, '#673039')
+  arc(103, 14, '#ff4444', hp / 100)
+  arc(108, 3, '#ffad87', hp / 100)
+  arc(115, 3, '#dfac66')
+  for (let i = 0; i < 3; i++) {
+    const x = 128 + (i - 1) * 29
+    const y = i === 1 ? 232 : 228
+    c.beginPath()
+    c.moveTo(x, y - 16)
+    c.lineTo(x + 12, y)
+    c.lineTo(x, y + 16)
+    c.lineTo(x - 12, y)
+    c.closePath()
+    c.lineWidth = 5
+    c.strokeStyle = '#281924'
+    c.stroke()
+    c.fillStyle = i < wave ? '#ffda72' : '#735244'
+    c.fill()
+  }
+  map.needsUpdate = true
+}
+
+function paintStats(mesh, hp, wave, kills) {
+  const map = mesh.material.map
+  const c = map.image.getContext('2d')
+  c.clearRect(0, 0, 640, 256)
+  const frame = new Path2D('M8 45 L45 8 H553 L590 45 V109 L615 128 L590 147 V211 L553 248 H45 L8 211 Z')
+  c.fillStyle = 'rgba(10,18,30,.94)'
+  c.fill(frame)
+  c.strokeStyle = '#78f6ff'
+  c.lineWidth = 6
+  c.stroke(frame)
+  c.textAlign = 'center'
+  for (const [x, label, value, color] of [
+    [109, 'HP', hp, '#ff8778'], [299, 'WAVE', wave + '/3', '#ffdc88'], [489, 'KILLS', kills, '#99ffff']
+  ]) {
+    c.fillStyle = color
+    c.font = 'bold 38px sans-serif'
+    c.fillText(label, x, 72)
+    c.font = 'bold 88px sans-serif'
+    c.fillText(value, x, 171)
+  }
+  c.fillStyle = '#572936'
+  c.fillRect(51, 199, 496, 15)
+  c.fillStyle = '#ff5852'
+  c.fillRect(51, 199, 496 * hp / 100, 15)
+  map.needsUpdate = true
+}
+
+export function createPistolHud(gun, rig) {
+  const dial = readout(256, 256, 0.102)
+  // Center the arc on Heart, just behind the two columns of ammo crystals.
+  dial.position.set(0, 0.016, 0.091)
+  gun.add(dial)
+  const stats = readout(640, 256, 0.22)
+  rig.add(stats)
+  const right = new T.Vector3(), top = new T.Vector3(), towardEye = new T.Vector3()
+  const up = new T.Vector3(0, 1, 0)
+  const basis = new T.Matrix4()
+  let health, stage, count, dirty = true
+
+  function hide() {
+    dial.visible = stats.visible = false
+  }
+
+  function update(aim, eye, hp, wave, kills, fullHud) {
+    dial.visible = true
+    if (health !== hp || stage !== wave) {
+      paintDial(dial, hp, wave)
+      health = hp
+      stage = wave
+      dirty = true
+    }
+
+    // The local right axis rises on inward roll. Comparing both heights
+    // removes yaw and pitch without using headset orientation.
+    right.set(1, 0, 0).applyQuaternion(aim.quaternion)
+    top.set(0, 1, 0).applyQuaternion(aim.quaternion)
+    const roll = T.MathUtils.radToDeg(Math.atan2(right.y, top.y))
+    const level = Math.hypot(right.y, top.y)
+    // Ignore near-vertical poses, including the 50-degree reload gesture.
+    const threshold = stats.visible ? 20 : 30
+    stats.visible = !fullHud && level > 0.66 && roll + 1e-6 >= threshold && roll < 110
+    if (!stats.visible) return
+
+    // All poses here are rig-local. Offset toward the player's left and
+    // billboard toward the midpoint of the eyes, keeping the text upright.
+    stats.position.copy(aim.position).addScaledVector(top, 0.016)
+    towardEye.subVectors(eye, stats.position)
+    right.crossVectors(up, towardEye).normalize()
+    stats.position.addScaledVector(right, -0.225)
+    towardEye.subVectors(eye, stats.position).normalize()
+    right.crossVectors(up, towardEye).normalize()
+    top.crossVectors(towardEye, right)
+    stats.quaternion.setFromRotationMatrix(basis.makeBasis(right, top, towardEye))
+    if (dirty || count !== kills) {
+      paintStats(stats, hp, wave, kills)
+      count = kills
+      dirty = false
+    }
+  }
+  return { dial, stats, update, hide }
+}

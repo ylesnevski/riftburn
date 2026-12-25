@@ -424,6 +424,38 @@ async function exerciseRounds() {
   start()
   gunPose.position.set(0.2, 1.25, -0.3)
   check(panel.material.depthTest && !panel.material.depthWrite, 'VR panel respects gun depth')
+  const { dial, stats } = pistolHud
+  const rollGun = (degrees, pitch = 0) => {
+    gunPose.orientation.setFromEuler(new T.Euler(pitch, 0.4, T.MathUtils.degToRad(degrees), 'YXZ'))
+    update(0.01, 1, frame)
+  }
+  for (const [angle, visible] of [[-45, false], [29, false], [30, true], [23, true], [19, false], [45, true]]) {
+    rollGun(angle, 0.2)
+    check(dial.visible && stats.visible === visible, 'inward roll at ' + angle)
+  }
+  check(stats.position.x < aim.position.x && Math.abs(new V(1,0,0).applyQuaternion(stats.quaternion).y) < 1e-6,
+    'stats stay left and level')
+  const dialVersion = dial.material.map.version
+  const statsVersion = stats.material.map.version
+  hp = 72
+  wave = 2
+  rollGun(40)
+  check(dial.material.map.version > dialVersion && stats.material.map.version > statsVersion, 'damage and wave refresh')
+  kills++
+  rollGun(40)
+  check(dial.material.map.version === dialVersion + 1 && stats.material.map.version === statsVersion + 2,
+    'kill updates only the side display')
+  headset.setFromAxisAngle(new V(1,0,0), -0.6)
+  rollGun(40)
+  check(panel.visible && !stats.visible, 'full HUD takes priority')
+  headset.identity()
+  rollGun(40, 1.1)
+  check(!stats.visible && !panel.visible, 'upward reload pose hides stats')
+  rollGun(40)
+  update(0.01, 1, { ...frame, getPose: () => null })
+  check(!stats.visible && !dial.visible, 'tracking loss clears weapon displays')
+  start()
+  gunPose.orientation.identity()
   for (const [pitch, visible] of [[0, false], [-29, false], [-30, true], [-29, true], [-26, false], [0, false]]) {
     headset.setFromAxisAngle(new V(1, 0, 0), T.MathUtils.degToRad(pitch))
     update(0.04, 1, frame)
@@ -453,6 +485,7 @@ async function exerciseRounds() {
   }
   vr = false
   start()
+  check(!dial.visible && !stats.visible, 'desktop hides weapon displays')
   wave = 2
   spawn()
   enemies[0].userData.timer = enemies[1].userData.timer = 0
