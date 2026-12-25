@@ -429,16 +429,16 @@ async function exerciseRounds() {
     gunPose.orientation.setFromEuler(new T.Euler(pitch, 0.4, T.MathUtils.degToRad(degrees), 'YXZ'))
     update(0.01, 1, frame)
   }
-  for (const [angle, visible] of [[-45, false], [29, false], [30, true], [23, true], [19, false], [45, true]]) {
+  for (const [angle, visible] of [[-45, true], [-22, true], [-19, false], [29, false], [30, true], [23, true], [19, false], [45, true]]) {
     rollGun(angle, 0.2)
-    check(dial.visible && stats.visible === visible, 'inward roll at ' + angle)
+    check(dial.visible && stats.visible === visible, 'wrist roll at ' + angle)
   }
   check(stats.position.x < aim.position.x && Math.abs(new V(1,0,0).applyQuaternion(stats.quaternion).y) < 1e-6,
     'stats stay left and level')
   // Compare projected edges of the actual meshes for both eyes, including
   // a sideways barrel that used to cross the fixed-offset display.
   gunPose.position.set(0.16, 1.48, -0.48)
-  for (const [yaw, tilt] of [[0.16, 0.68], [0.78, 1.1], [-0.3, 0.9]]) {
+  for (const [yaw, tilt] of [[0.16, 0.68], [0.78, 1.1], [-0.3, 0.9], [0.4, -0.8]]) {
     gunPose.orientation.setFromEuler(new T.Euler(0.05, yaw, tilt, 'YXZ'))
     update(0.01, 1, frame)
     check(stats.visible, 'rolled panel visible')
@@ -479,7 +479,7 @@ async function exerciseRounds() {
     'kill updates only the side display')
   headset.setFromAxisAngle(new V(1,0,0), -0.6)
   rollGun(40)
-  check(panel.visible && !stats.visible, 'full HUD takes priority')
+  check(!panel.visible && stats.visible, 'looking down keeps only the gun stats')
   headset.identity()
   rollGun(40, 1.1)
   check(!stats.visible && !panel.visible, 'upward reload pose hides stats')
@@ -488,11 +488,44 @@ async function exerciseRounds() {
   check(!stats.visible && !dial.visible, 'tracking loss clears weapon displays')
   start()
   gunPose.orientation.identity()
-  for (const [pitch, visible] of [[0, false], [-29, false], [-30, true], [-29, true], [-26, false], [0, false]]) {
+  for (const pitch of [0, -30, -60, -89, 0]) {
     headset.setFromAxisAngle(new V(1, 0, 0), T.MathUtils.degToRad(pitch))
     update(0.04, 1, frame)
-    check(panel.visible === visible, 'VR panel at pitch ' + pitch)
+    check(!panel.visible, 'no VR crown at pitch ' + pitch)
   }
+  check(feedback.prompt.visible && feedback.prompt.name.includes('WAVE 1'), 'wave countdown')
+  const strength = feedback.vignette.material.uniforms.strength.value
+  hurt(80)
+  update(0.01, 1, frame)
+  check(strength.x > 0 && strength.z > 0, 'hit and critical health')
+  update(0.4, 1, frame)
+  check(!strength.x && strength.z > 0, 'critical edges remain after burst')
+  hp = 88
+  rig.position.set(kits[0].x, 0, kits[0].z)
+  update(0.01, 1, frame)
+  check(!strength.z && strength.y > 0 && feedback.heal.visible && feedback.heal.name === '+12 HP',
+    'green recovery shows capped gain')
+  for (let i = 0; i < 31; i++) update(0.04, 1, frame)
+  check(!feedback.heal.visible && !feedback.vignette.visible, 'healing feedback expires')
+  start()
+  ammo = 1
+  source.gamepad.buttons[0].value = 1
+  update(0.01, 1, frame)
+  check(!ammo && feedback.prompt.visible && feedback.prompt.name === 'POINT UP TO RELOAD', 'final shot reminder')
+  source.gamepad.buttons[0].value = 0
+  for (let i = 0; i < 51; i++) update(0.04, 1, frame)
+  check(!reloadHintTime && feedback.prompt.name !== 'POINT UP TO RELOAD', 'reload reminder expires')
+  source.gamepad.buttons[0].value = 1
+  update(0.01, 1, frame)
+  check(feedback.prompt.name === 'POINT UP TO RELOAD', 'dry trigger repeats reminder')
+  source.gamepad.buttons[0].value = 0
+  finish(false)
+  update(0.01, 1, frame)
+  check(panel.visible && !feedback.prompt.visible, 'result replaces feedback')
+  state = 'ready'
+  update(0.01, 1, frame)
+  check(panel.visible && label.includes('Trigger starts'), 'start prompt remains visible')
+  start()
   ammo = 0
   gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), -1.1)
   update(0.04, 1, frame)

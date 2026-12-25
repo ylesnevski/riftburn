@@ -105,7 +105,7 @@ export function createPistolHud(gun, rig) {
     dial.visible = stats.visible = false
   }
 
-  function update(aim, eye, hp, wave, kills, fullHud) {
+  function update(aim, eye, hp, wave, kills) {
     dial.visible = true
     if (health !== hp || stage !== wave) {
       paintDial(dial, hp, wave)
@@ -114,15 +114,15 @@ export function createPistolHud(gun, rig) {
       dirty = true
     }
 
-    // The local right axis rises on inward roll. Comparing both heights
+    // The local right axis rises or falls with roll. Comparing both heights
     // removes yaw and pitch without using headset orientation.
     right.set(1, 0, 0).applyQuaternion(aim.quaternion)
     top.set(0, 1, 0).applyQuaternion(aim.quaternion)
-    const roll = T.MathUtils.radToDeg(Math.atan2(right.y, top.y))
+    const roll = Math.abs(T.MathUtils.radToDeg(Math.atan2(right.y, top.y)))
     const level = Math.hypot(right.y, top.y)
     // Ignore near-vertical poses, including the 50-degree reload gesture.
     const threshold = stats.visible ? 20 : 30
-    stats.visible = !fullHud && level > 0.66 && roll + 1e-6 >= threshold && roll < 110
+    stats.visible = level > 0.66 && roll + 1e-6 >= threshold && roll < 110
     if (!stats.visible) return
 
     // Project the rolled gun onto the plane through the hand. Allow 38 mm

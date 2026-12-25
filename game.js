@@ -8,6 +8,7 @@ import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
 import { createMarrow } from './marrow.js'
 import { createPistolHud } from './pistol-hud.js'
+import { createVrFeedback } from './vr-feedback.js'
 import { arenas, createArenas } from './arenas.js'
 import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
@@ -313,9 +314,8 @@ const panel = new T.Mesh(
   new T.PlaneGeometry(1.35, 1.35 * display.height / display.width),
   new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: true, depthWrite: false })
 )
-const gaze = new V()
-const showHudY = -Math.sin(T.MathUtils.degToRad(30))
-const hideHudY = -Math.sin(T.MathUtils.degToRad(27))
+const feedback = createVrFeedback(rig)
+let reloadHintTime = 0
 panel.renderOrder = 10
 panel.visible = false
 rig.add(panel)
@@ -326,6 +326,7 @@ function ui(message, mode = 'info', countdown = 0) {
     label = message
     $('stats').textContent = message
   }
+  if (vr && mode === 'playing') return
   const changed = paintCrown({
     message, mode, hp, wave, kills, ammo, reload: reloadTime / reloadSeconds,
     heal: healTime, damage, countdown, vr
@@ -509,6 +510,9 @@ function selectArena(index) {
 
 function start(local, orientation, index = 0) {
   pistolHud.hide()
+  feedback.hide()
+  panel.visible = false
+  reloadHintTime = 0
   selectArena(index)
   blastUntil = 0
   enemyEffects.reset()
@@ -557,6 +561,7 @@ function menu() {
   mouse = false
   hero.visible = true
   panel.visible = aim.visible = false
+  feedback.hide()
   pistolHud.hide()
   $('menu').hidden = false
   $('hud').hidden = true
@@ -753,6 +758,7 @@ const boltPool = []
 
 function fire() {
   ammo--
+  if (vr && !ammo) reloadHintTime = 2
   dryClickPending = ammo === 0
   cool = shotInterval
   sound(290, 0.14)
@@ -774,6 +780,7 @@ const back = new V(0, 0, -1)
 // Use the gun's world-space direction from sight(), independent of head tilt.
 // A desktop tap commits to the reload. VR requires holding the muzzle up.
 function updateMagazine(dt, trigger, pressed) {
+  reloadHintTime = Math.max(0, reloadHintTime - dt)
   const raised = vr && direction.y >= reloadAngle
   const reloading = vr
     ? raised && (!trigger || !ammo || reloadTime > 0)
@@ -781,6 +788,7 @@ function updateMagazine(dt, trigger, pressed) {
   reloadRequested = false
   if (!raised || !trigger) raisedAfterReload = false
   if (!ammo && (pressed || (dryClickPending && cool <= 0))) {
+    if (vr && pressed) reloadHintTime = 2
     emptyClick()
     dryClickPending = false
   }
@@ -792,6 +800,7 @@ function updateMagazine(dt, trigger, pressed) {
     }
     reloadTime += dt
     if (reloadTime >= reloadSeconds) {
+      reloadHintTime = 0
       ammo = magazineSize
       reloadTime = 0
       raisedAfterReload = vr
@@ -983,10 +992,10 @@ function update(dt, t, frame) {
     local = camera.position.clone(),
     q = camera.quaternion.clone()
   if (vr) {
-    if (!frame) return pistolHud.hide()
     const ref = renderer.xr.getReferenceSpace(),
-      view = frame.getViewerPose(ref)
+      view = frame?.getViewerPose(ref)
     if (!view) {
+      feedback.hide()
       pistolHud.hide()
       panel.visible = false
       physics.disablePistol()
@@ -1002,17 +1011,17 @@ function update(dt, t, frame) {
       (s) => s.handedness === 'right' && s.gamepad && !s.hand
     )
     const pose = source && frame.getPose(source.targetRaySpace, ref)
-    // Keep instructions readable when the player can't yet control the gun.
-    const prompt = !pose || state === 'ready' || state === 'over'
-    gaze.set(0, 0, -1).applyQuaternion(q)
-    // A small gap between thresholds prevents flicker near the cutoff.
-    panel.visible = prompt || gaze.y <= (panel.visible ? hideHudY : showHudY)
+    // The crown is reserved for instructions and round results in VR.
+    panel.visible = !pose || state !== 'playing'
     panel.quaternion.copy(q)
     // Bring the panel closer to avoid the floor while preserving angular size.
     panel.scale.setScalar(1.1 / 1.55)
-    panel.position.set(0, prompt ? -0.15 : 0, -1.1).applyQuaternion(q).add(local)
+    panel.position.set(0, -0.15, -1.1).applyQuaternion(q).add(local)
     aim.visible = !!pose
-    if (!pose || state !== 'playing') pistolHud.hide()
+    if (!pose || state !== 'playing') {
+      pistolHud.hide()
+      feedback.hide()
+    }
     if (!pose) {
       physics.disablePistol()
       reloadTime = 0
@@ -1113,8 +1122,16 @@ function update(dt, t, frame) {
     gun.position.z = Math.max(0, cool) * 0.24
   }
   combat(dt, t)
-  if (vr && state === 'playing') pistolHud.update(aim, local, hp, wave, kills, panel.visible)
-  else pistolHud.hide()
+  if (vr && state === 'playing') {
+    pistolHud.update(aim, local, hp, wave, kills)
+    feedback.update(local, q, {
+      hp, damage, healTime, gained, reloadHintTime: reloadTime ? 0 : reloadHintTime,
+      wave, waveAt, reduced: reducedMotion.matches
+    })
+  } else {
+    pistolHud.hide()
+    feedback.hide()
+  }
 }
 
 // Render loop
