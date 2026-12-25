@@ -373,7 +373,7 @@ async function exerciseRounds() {
   await settle(12)
   check(!fragments().length && physics.vases.length === 6, 'restart during shatter')
 
-  // Simulate a level headset and a right controller pointing down. Render
+  // Simulate headset and right controller poses. Render
   // each cue offline to check the empty click and reload have audible output.
   vr = true
   const source = {
@@ -385,10 +385,11 @@ async function exerciseRounds() {
     },
   }
   const gunPose = { position: new V(0.2, 1.25, -0.3), orientation: new T.Quaternion() }
+  const headset = new T.Quaternion()
   const frame = {
     session: { inputSources: [source] },
     getViewerPose: () => ({
-      transform: { position: new V(0, 1.65, 0), orientation: new T.Quaternion() },
+      transform: { position: new V(0, 1.65, 0), orientation: headset },
     }),
     getPose: () => ({ transform: gunPose }),
   }
@@ -422,17 +423,26 @@ async function exerciseRounds() {
   check(vase.parent === scene, 'pistol contact must not count as a projectile hit')
   start()
   gunPose.position.set(0.2, 1.25, -0.3)
+  check(panel.material.depthTest && !panel.material.depthWrite, 'VR panel respects gun depth')
+  for (const [pitch, visible] of [[0, false], [-44, false], [-45, true], [-44, true], [-41, false], [0, false]]) {
+    headset.setFromAxisAngle(new V(1, 0, 0), T.MathUtils.degToRad(pitch))
+    update(0.04, 1, frame)
+    check(panel.visible === visible, 'VR panel at pitch ' + pitch)
+  }
   ammo = 0
   gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), -1.1)
+  update(0.04, 1, frame)
+  check(!reloadTime && !panel.visible, 'lowering the pistol neither reloads nor reveals the HUD')
+  gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), 1.1)
   for (let i = 0; i < 6; i++) update(0.04, 1, frame)
-  check(lit('Pip') === 3, 'point-down reload lights')
+  check(lit('Pip') === 3, 'point-up reload lights')
   gunPose.orientation.identity()
   update(0.04, 1, frame)
   check(!reloadTime && !lit('Pip') && !lit('Cell'), 'cancelled reload restores lights')
   dryClickPending = true
   for (const cue of ['empty', 'reload']) {
     audio = new OfflineAudioContext(1, 24000, 48000)
-    if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), -1.1)
+    if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), 1.1)
     for (let i = 0; i < 13; i++) update(0.04, 1, frame)
     check(ammo === (cue === 'empty' ? 0 : 6), 'right-controller reload')
     const clip = await audio.startRendering()

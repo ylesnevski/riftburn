@@ -310,8 +310,11 @@ texture.generateMipmaps = false
 texture.minFilter = T.LinearFilter
 const panel = new T.Mesh(
   new T.PlaneGeometry(1.35, 1.35 * display.height / display.width),
-  new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false })
+  new T.MeshBasicMaterial({ map: texture, transparent: true, depthTest: true, depthWrite: false })
 )
+const gaze = new V()
+const showHudY = -Math.sin(T.MathUtils.degToRad(45))
+const hideHudY = -Math.sin(T.MathUtils.degToRad(42))
 panel.renderOrder = 10
 panel.visible = false
 rig.add(panel)
@@ -380,12 +383,12 @@ const animateMarrow = createMarrow(gun, magazineSize)
 halo(gun.getObjectByName('Spark'), 0, 0, 0, 0.11, 0x00eaff)
 const shotInterval = 0.145
 const reloadSeconds = 0.45
-const reloadAngle = -Math.sin(T.MathUtils.degToRad(50))
+const reloadAngle = Math.sin(T.MathUtils.degToRad(50))
 let ammo = magazineSize
 let reloadTime = 0
 let reloadRequested = false
 let dryClickPending = false
-let loweredAfterReload = false
+let raisedAfterReload = false
 
 // Run and wave state
 // shots holds enemy fireballs. bolts holds player projectiles. Frame deltas
@@ -446,7 +449,7 @@ function showStats() {
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
-  const reloadHint = vr ? 'POINT DOWN TO RELOAD' : 'PRESS R TO RELOAD'
+  const reloadHint = vr ? 'POINT UP TO RELOAD' : 'PRESS R TO RELOAD'
   const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
   const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
@@ -522,7 +525,7 @@ function start(local, orientation, index = 0) {
   reloadTime = 0
   animateMarrow(0, 0, ammo, 0, 0, vr)
   reloadRequested = false
-  dryClickPending = loweredAfterReload = false
+  dryClickPending = raisedAfterReload = false
   hp = 100
   wave = kills = 0
   state = 'playing'
@@ -765,14 +768,14 @@ function fire() {
 const back = new V(0, 0, -1)
 
 // Use the gun's world-space direction from sight(), independent of head tilt.
-// A desktop tap commits to the reload. VR requires holding the muzzle down.
+// A desktop tap commits to the reload. VR requires holding the muzzle up.
 function updateMagazine(dt, trigger, pressed) {
-  const down = vr && direction.y <= reloadAngle
+  const raised = vr && direction.y >= reloadAngle
   const reloading = vr
-    ? down && (!trigger || !ammo || reloadTime > 0)
+    ? raised && (!trigger || !ammo || reloadTime > 0)
     : reloadRequested || reloadTime > 0
   reloadRequested = false
-  if (!down || !trigger) loweredAfterReload = false
+  if (!raised || !trigger) raisedAfterReload = false
   if (!ammo && (pressed || (dryClickPending && cool <= 0))) {
     emptyClick()
     dryClickPending = false
@@ -787,14 +790,14 @@ function updateMagazine(dt, trigger, pressed) {
     if (reloadTime >= reloadSeconds) {
       ammo = magazineSize
       reloadTime = 0
-      loweredAfterReload = vr
+      raisedAfterReload = vr
       mechanism(1450, 260, 0.1)
       mechanism(720, 1440, 0.16, 0.06)
     }
     return false
   }
   reloadTime = 0
-  if (loweredAfterReload || !trigger || !ammo) return false
+  if (raisedAfterReload || !trigger || !ammo) return false
   if (cool <= 0) fire()
   return true
 }
@@ -980,6 +983,7 @@ function update(dt, t, frame) {
     const ref = renderer.xr.getReferenceSpace(),
       view = frame.getViewerPose(ref)
     if (!view) {
+      panel.visible = false
       physics.disablePistol()
       return
     }
@@ -989,16 +993,19 @@ function update(dt, t, frame) {
       placeAtSpawn(local, q)
       alignOnFirstView = false
     }
-    panel.visible = true
-    panel.quaternion.copy(q)
-    panel.position
-      .set(0, state === 'ready' ? -0.22 : -0.58, -1.55)
-      .applyQuaternion(q)
-      .add(local)
     const source = Array.from(frame.session.inputSources).find(
       (s) => s.handedness === 'right' && s.gamepad && !s.hand
     )
     const pose = source && frame.getPose(source.targetRaySpace, ref)
+    // Keep instructions readable when the player can't yet control the gun.
+    const prompt = !pose || state === 'ready' || state === 'over'
+    gaze.set(0, 0, -1).applyQuaternion(q)
+    // A small gap between thresholds prevents flicker near 45 degrees.
+    panel.visible = prompt || gaze.y <= (panel.visible ? hideHudY : showHudY)
+    panel.quaternion.copy(q)
+    // Bring the panel closer to avoid the floor while preserving angular size.
+    panel.scale.setScalar(1.1 / 1.55)
+    panel.position.set(0, prompt ? -0.15 : 0, -1.1).applyQuaternion(q).add(local)
     aim.visible = !!pose
     if (!pose) {
       physics.disablePistol()
