@@ -104,6 +104,8 @@ try {
   await page.waitForTimeout(600)
   await page.screenshot({ path: 'menu.png' })
   await page.click('#play')
+  await page.waitForFunction(() => document.fullscreenElement && document.pointerLockElement)
+  assert(await page.isHidden('#touch'))
   await page.waitForFunction(() =>
     document.querySelector('#stats').textContent.includes('STARTS IN 5s')
   )
@@ -123,6 +125,47 @@ try {
     { timeout: 5000 }
   )
   console.log(await page.locator('#stats').innerText())
+  await page.mouse.up()
+  await page.evaluate(() => document.exitFullscreen())
+  await page.waitForSelector('#menu:visible')
+  await page.close()
+
+  const phone = await browser.newPage({
+    isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 }
+  })
+  await phone.goto(server.resolvedUrls.local[0])
+  await phone.tap('#play:enabled')
+  assert(await phone.isVisible('#touch'))
+  assert(await phone.evaluate(() => !document.pointerLockElement))
+  const session = await phone.context().newCDPSession(phone)
+  const gesture = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const center = async (selector, id) => {
+    const box = await phone.locator(selector).boundingBox()
+    return { id, x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const move = await center('#move', 1)
+  const look = await center('#look', 2)
+  const fire = await center('#fire', 3)
+  await gesture('touchStart', move, look)
+  move.y -= 32
+  look.x += 28
+  await gesture('touchMove', move, look)
+  await phone.waitForFunction(() => [...document.querySelectorAll('.stick span')].every(el => el.style.transform))
+  await gesture('touchStart', move, look, fire)
+  const ammoIs = count => phone.waitForFunction(n => document.querySelector('#stats').textContent.includes('AMMO ' + n + '/6'), count, { timeout: 5000 })
+  await ammoIs(0)
+  await gesture('touchEnd')
+  assert.equal(await phone.locator('#touch .pressed').count(), 0)
+  await phone.tap('#reload')
+  await ammoIs(6)
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await phone.waitForFunction(() => innerWidth === 390)
+  await phone.tap('#look')
+  await ammoIs(5)
+  await phone.tap('#backMenu')
+  await phone.waitForSelector('#menu:visible')
+  assert(await phone.isHidden('#touch'))
+  console.log('Fullscreen, pointer lock, mobile multitouch, fire, reload and rotation passed')
 } finally {
   await browser.close()
   await server.close()

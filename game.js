@@ -3,6 +3,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { motion, readRight, vibrate } from './input.js'
+import { createTouchControls } from './touch.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
@@ -454,7 +455,7 @@ function showStats() {
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
-  const reloadHint = vr ? 'POINT UP TO RELOAD' : 'PRESS R TO RELOAD'
+  const reloadHint = vr ? 'POINT UP TO RELOAD' : mobile ? 'TAP RELOAD' : 'PRESS R TO RELOAD'
   const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
   const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
@@ -510,6 +511,10 @@ function selectArena(index) {
   renderer.shadowMap.needsUpdate = true
 }
 
+const coarse = matchMedia('(pointer: coarse)')
+const touch = createTouchControls($('touch'), menu)
+let mobile = false, gameFullscreen = false
+
 function start(local, orientation, index = 0) {
   healthCue = null
   pistolHud.hide()
@@ -554,6 +559,12 @@ function start(local, orientation, index = 0) {
 }
 
 function menu() {
+  touch.reset()
+  mobile = false
+  $('touch').hidden = true
+  document.body.classList.remove('touch')
+  if (gameFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  gameFullscreen = false
   selectArena(0)
   enemyEffects.reset()
   physics.disablePistol()
@@ -575,7 +586,7 @@ function menu() {
   camera.fov = 56
   camera.updateProjectionMatrix()
   $('play').disabled = false
-  $('play').textContent = 'PLAY DESKTOP'
+  $('play').textContent = coarse.matches ? 'PLAY MOBILE' : 'PLAY DESKTOP'
 }
 
 menu()
@@ -599,26 +610,41 @@ function finish(win) {
     '  /  ' +
     kills +
     ' KILLS  /  ' +
-    (vr ? 'Trigger' : 'Click') +
+    (vr ? 'Trigger' : mobile ? 'Tap' : 'Click') +
     (win ? ' to play again' : ' to retry')
   ui(result, win ? 'win' : 'loss')
   sound(win ? 760 : 88, 0.9)
 }
 
 // Desktop controls and pointer lock
-$('play').onclick = () => {
+$('play').onclick = (event) => {
+  mobile = coarse.matches || event.pointerType === 'touch'
+  $('touch').hidden = !mobile
+  document.body.classList.toggle('touch', mobile)
   enableAudio()
   start()
   camera.fov = 72
   camera.updateProjectionMatrix()
-  renderer.domElement.requestPointerLock()?.catch(() => {})
+  if (mobile) return
+  // Request pointer lock first. Fullscreen consumes the click's activation.
+  renderer.domElement.requestPointerLock?.()?.catch(() => {})
+  if (!document.fullscreenElement && document.fullscreenEnabled) {
+    gameFullscreen = true
+    document.documentElement.requestFullscreen().catch(() => { gameFullscreen = false })
+  }
 }
 renderer.domElement.onclick = () => {
-  if (!vr && state !== 'menu' && !document.pointerLockElement)
-    renderer.domElement.requestPointerLock()
+  if (!vr && !mobile && state !== 'menu' && !document.pointerLockElement)
+    renderer.domElement.requestPointerLock?.()?.catch(() => {})
 }
 document.onpointerlockchange = () => {
-  if (!vr && !document.pointerLockElement && state !== 'menu') menu()
+  if (!vr && !mobile && !document.pointerLockElement && state !== 'menu') menu()
+}
+document.onfullscreenchange = () => {
+  if (gameFullscreen && !document.fullscreenElement) {
+    if (document.pointerLockElement) document.exitPointerLock()
+    menu()
+  }
 }
 window.onkeydown = (e) => {
   keys.add(e.code)
@@ -627,6 +653,7 @@ window.onkeydown = (e) => {
 }
 window.onkeyup = (e) => keys.delete(e.code)
 window.onblur = () => {
+  touch.reset()
   mouse = false
   reloadRequested = false
   keys.clear()
@@ -634,7 +661,7 @@ window.onblur = () => {
 
 // Standard browser Back/Forward buttons use 3/4. Also accept extra buttons 5/6.
 function desktopButton(e) {
-  if (vr || state === 'menu') return
+  if (vr || mobile || state === 'menu') return
   const down = e.type === 'mousedown'
   if (e.button === 0) mouse = down
   if (e.button < 2 || e.button > 6) return
@@ -663,6 +690,12 @@ if (!supported) {
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
     'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Esc  Menu'
+}
+if (coarse.matches && !supported) {
+  $('layout').textContent = 'MOBILE'
+  $('controls').textContent = 'Left stick moves  /  Right stick aims  /  Tap to fire'
+  $('status').textContent = ''
+  $('vr').hidden = true
 }
 $('vr').onclick = async () => {
   try {
@@ -1051,6 +1084,12 @@ function update(dt, t, frame) {
       held = controls.fire
       return
     }
+  } else if (mobile) {
+    controls = touch.read()
+    camera.rotation.y -= controls.yaw * 2.8 * dt
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - controls.pitch * 1.9 * dt, -1.45, 1.45)
+    q.copy(camera.quaternion)
+    if (controls.reload && state === 'playing') reloadRequested = true
   } else {
     const backward = keys.has('KeyS') || keys.has('Mouse3') || keys.has('Mouse6')
     const forwardHeld = keys.has('KeyW') || keys.has('Mouse4') || keys.has('Mouse5')
@@ -1061,8 +1100,11 @@ function update(dt, t, frame) {
       fire: mouse,
       jump: keys.has('Space') || keys.has('Mouse2'),
     }
+  }
+  if (!vr) {
     aim.visible = true
-    aim.position.set(0.225, -0.175, -0.425).applyQuaternion(q).add(local)
+    const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
+    aim.position.set(offsetX, -0.175, -0.425).applyQuaternion(q).add(local)
     aim.quaternion
       .copy(q)
       .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.12, 0.12, 0)))
