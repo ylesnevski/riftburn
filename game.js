@@ -1125,7 +1125,8 @@ function update(dt, t, frame) {
   if (vr && state === 'playing') {
     pistolHud.update(aim, local, hp, wave, kills)
     feedback.update(local, q, {
-      dt, audio, hp, damage, healTime, gained, reloadHintTime: reloadTime ? 0 : reloadHintTime,
+      dt, audio, haptic: controls.haptic, hp, damage, healTime, gained,
+      reloadHintTime: reloadTime ? 0 : reloadHintTime,
       wave, waveAt, reduced: reducedMotion.matches
     })
   } else {

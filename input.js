@@ -15,6 +15,7 @@ export function readRight(source) {
   const { axes, buttons } = source.gamepad
   const stick = pad.getAxesValues?.('xr-standard-thumbstick')
   return {
+    haptic: source.gamepad.hapticActuators?.[0],
     x: stick?.x ?? axes.at(-2) ?? 0,
     y: stick?.y ?? axes.at(-1) ?? 0,
     grip: (pad.getButtonValue?.('xr-standard-squeeze') ?? buttons[1]?.value) > 0.45,

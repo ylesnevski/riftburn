@@ -496,25 +496,34 @@ async function exerciseRounds() {
   check(feedback.prompt.visible && feedback.prompt.name.includes('WAVE 1'), 'wave countdown')
   const strength = feedback.vignette.material.uniforms.strength.value
   const pulse = feedback.vignette.material.uniforms.pulse
+  const vibrations = []
+  source.gamepad.hapticActuators = [{ pulse: (power, ms) => vibrations.push({ power, ms }) }]
   hurt(75)
   update(0.01, 1, frame)
   check(strength.x > 0 && strength.z >= 0.4, 'hit and critical health')
   check(pulse.value > 0, 'heartbeat starts on entering low health')
+  check(vibrations.length === 1 && vibrations[0].power <= 0.2 && vibrations[0].ms <= 50,
+    'right controller receives a light heartbeat')
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'threshold warning at 25 HP')
   for (let i = 0; i < 10; i++) update(0.04, 1, frame)
   check(strength.x > 0, 'damage burst still visible after 400 ms')
+  check(vibrations.length === 2 && vibrations[1].power < vibrations[0].power &&
+    vibrations[1].ms < vibrations[0].ms, 'second thump is lighter and shorter')
   for (let i = 0; i < 42; i++) update(0.04, 1, frame)
   check(!strength.x && strength.z > 0 && !feedback.health.visible, 'critical edges remain after warning')
   hurt(5)
   update(0.01, 1, frame)
   check(!feedback.health.visible, 'more damage below threshold does not repeat warning')
   hp = 88
+  const beforeHealing = vibrations.length
   rig.position.set(kits[0].x, 0, kits[0].z)
   update(0.01, 1, frame)
   check(!pulse.value && !strength.z && strength.y > 0 && feedback.health.visible && feedback.health.name === '+12 HP',
     'green recovery shows capped gain')
   for (let i = 0; i < 31; i++) update(0.04, 1, frame)
   check(!feedback.health.visible && !feedback.vignette.visible, 'healing feedback expires')
+  check(vibrations.length === beforeHealing, 'no vibration after recovery')
+  source.gamepad.hapticActuators = []
   hurt(80)
   update(0.01, 1, frame)
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'recovery rearms warning')
@@ -566,14 +575,15 @@ async function exerciseRounds() {
     feedback.hide()
     const rate = 48000
     const offline = new OfflineAudioContext(1, rate, rate)
-    const peaks = []
+    const peaks = [], taps = []
+    const haptic = { pulse: () => taps.push(offline.currentTime) }
     let previous = 0
     const steps = Array.from({ length: 96 }, (_, i) => offline.suspend(i / 100))
     const rendered = offline.startRendering()
     for (const step of steps) {
       await step
       feedback.update(camera.position, headset, {
-        dt: 0.01, hp: health, audio: offline, damage: 0, healTime: 0, waveAt: 0
+        dt: 0.01, hp: health, audio: offline, haptic, damage: 0, healTime: 0, waveAt: 0
       })
       if (pulse.value > previous) peaks.push(offline.currentTime)
       previous = pulse.value
@@ -583,9 +593,11 @@ async function exerciseRounds() {
     const period = 60 / bpm
     check(Math.abs(peaks[2] - period) < 0.015 && Math.abs(peaks[1] - period * 0.32) < 0.015,
       'heartbeat cadence at ' + health + ' HP')
+    check(taps.length === peaks.length && taps.every((time, i) => time === peaks[i]),
+      'haptics match both edge pulses at ' + health + ' HP')
     for (const time of peaks) {
       const offset = Math.round(time * rate)
-      check(samples.subarray(offset, offset + 960).some(x => Math.abs(x) > 0.08),
+      check(samples.subarray(offset, offset + 960).some(x => Math.abs(x) > 0.17),
         'audible heartbeat matches edge pulse')
     }
     feedback.hide()

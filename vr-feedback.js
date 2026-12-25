@@ -101,14 +101,14 @@ export function createVrFeedback(rig) {
   }
   hide()
 
-  function update(eye, orientation, { dt, audio, hp, damage, healTime, gained, reloadHintTime, wave, waveAt, reduced }) {
+  function update(eye, orientation, { dt, audio, haptic, hp, damage, healTime, gained, reloadHintTime, wave, waveAt, reduced }) {
     const flash = reduced ? 0.24 : 0.65
     const hit = flash * T.MathUtils.smoothstep(damage, 0.3, 0.78)
     const recovery = flash * T.MathUtils.smoothstep(healTime, 0.55, 1.1)
     if (hp <= 25 && !low) warningTime = 2
     else warningTime = Math.max(0, warningTime - dt)
     low = hp <= 25
-    vignette.material.uniforms.pulse.value = heartbeat.update(dt, hp, audio) * (reduced ? 0.25 : 1)
+    vignette.material.uniforms.pulse.value = heartbeat.update(dt, hp, audio, haptic) * (reduced ? 0.25 : 1)
     const dim = low ? 0.42 + (25 - hp) * 0.009 : 0
     vignette.visible = hit + recovery + dim > 0
     vignette.material.uniforms.strength.value.set(hit, recovery, dim)

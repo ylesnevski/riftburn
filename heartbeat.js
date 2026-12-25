@@ -6,8 +6,8 @@ function thump(audio, second) {
   const duration = second ? 0.11 : 0.15
   const pitch = second ? 112 : 94
   gain.gain.setValueAtTime(0, now)
-  gain.gain.linearRampToValueAtTime(second ? 0.13 : 0.19, now + 0.009)
-  gain.gain.exponentialRampToValueAtTime(second ? 0.04 : 0.065, now + duration * 0.45)
+  gain.gain.linearRampToValueAtTime(second ? 0.185 : 0.27, now + 0.009)
+  gain.gain.exponentialRampToValueAtTime(second ? 0.057 : 0.092, now + duration * 0.45)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
   for (const [ratio, level] of [[1, 1], [1.9, 0.36]]) {
     const oscillator = audio.createOscillator()
@@ -20,6 +20,15 @@ function thump(audio, second) {
     oscillator.stop(now + duration)
   }
   return gain
+}
+
+// A controller can disconnect between sampling its pose and issuing a pulse.
+async function vibrate(haptic, second) {
+  try {
+    await haptic.pulse(second ? 0.09 : 0.16, second ? 32 : 48)
+  } catch {
+    // Audio and visuals continue if the runtime rejects a vibration.
+  }
 }
 
 export function createHeartbeat() {
@@ -39,10 +48,9 @@ export function createHeartbeat() {
     return 0
   }
 
-  function update(dt, hp, audio) {
+  function update(dt, hp, audio, haptic) {
     if (hp > 25 || hp <= 0) return stop()
-    // Keep phase continuous as health changes. Both the sound and the
-    // vignette start on the same frame at each of the two valve beats.
+    // Start audio, vibration and the edge pulse on the same frame.
     const bpm = 72 + (25 - hp) * 3
     const previous = phase
     if (active) phase += dt * bpm / 60
@@ -52,6 +60,7 @@ export function createHeartbeat() {
       phase %= 1
       pulse = second ? 0.6 : 1
       if (audio) output = thump(audio, second)
+      if (haptic?.pulse) vibrate(haptic, second)
     } else pulse *= Math.exp(-13 * dt)
     return pulse
   }
