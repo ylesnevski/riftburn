@@ -495,21 +495,23 @@ async function exerciseRounds() {
   }
   check(feedback.prompt.visible && feedback.prompt.name.includes('WAVE 1'), 'wave countdown')
   const strength = feedback.vignette.material.uniforms.strength.value
+  const pulse = feedback.vignette.material.uniforms.pulse
   hurt(75)
   update(0.01, 1, frame)
   check(strength.x > 0 && strength.z >= 0.4, 'hit and critical health')
+  check(pulse.value > 0, 'heartbeat starts on entering low health')
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'threshold warning at 25 HP')
   for (let i = 0; i < 10; i++) update(0.04, 1, frame)
   check(strength.x > 0, 'damage burst still visible after 400 ms')
   for (let i = 0; i < 42; i++) update(0.04, 1, frame)
-  check(!strength.x && strength.z > 0 && !feedback.health.visible, 'only critical edges remain')
+  check(!strength.x && strength.z > 0 && !feedback.health.visible, 'critical edges remain after warning')
   hurt(5)
   update(0.01, 1, frame)
   check(!feedback.health.visible, 'more damage below threshold does not repeat warning')
   hp = 88
   rig.position.set(kits[0].x, 0, kits[0].z)
   update(0.01, 1, frame)
-  check(!strength.z && strength.y > 0 && feedback.health.visible && feedback.health.name === '+12 HP',
+  check(!pulse.value && !strength.z && strength.y > 0 && feedback.health.visible && feedback.health.name === '+12 HP',
     'green recovery shows capped gain')
   for (let i = 0; i < 31; i++) update(0.04, 1, frame)
   check(!feedback.health.visible && !feedback.vignette.visible, 'healing feedback expires')
@@ -517,6 +519,7 @@ async function exerciseRounds() {
   update(0.01, 1, frame)
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'recovery rearms warning')
   start()
+  check(!pulse.value, 'restart stops heartbeat')
   ammo = 1
   source.gamepad.buttons[0].value = 1
   update(0.01, 1, frame)
@@ -556,6 +559,36 @@ async function exerciseRounds() {
       clip.getChannelData(0).some((sample) => Math.abs(sample) > 0.02),
       cue + ' audio'
     )
+  }
+  // Render the actual heartbeat at each extreme, stepping VR feedback at
+  // 100 Hz so the recorded peaks can be compared to the shader pulses.
+  for (const [health, bpm] of [[25, 72], [1, 144]]) {
+    feedback.hide()
+    const rate = 48000
+    const offline = new OfflineAudioContext(1, rate, rate)
+    const peaks = []
+    let previous = 0
+    const steps = Array.from({ length: 96 }, (_, i) => offline.suspend(i / 100))
+    const rendered = offline.startRendering()
+    for (const step of steps) {
+      await step
+      feedback.update(camera.position, headset, {
+        dt: 0.01, hp: health, audio: offline, damage: 0, healTime: 0, waveAt: 0
+      })
+      if (pulse.value > previous) peaks.push(offline.currentTime)
+      previous = pulse.value
+      await offline.resume()
+    }
+    const samples = (await rendered).getChannelData(0)
+    const period = 60 / bpm
+    check(Math.abs(peaks[2] - period) < 0.015 && Math.abs(peaks[1] - period * 0.32) < 0.015,
+      'heartbeat cadence at ' + health + ' HP')
+    for (const time of peaks) {
+      const offset = Math.round(time * rate)
+      check(samples.subarray(offset, offset + 960).some(x => Math.abs(x) > 0.08),
+        'audible heartbeat matches edge pulse')
+    }
+    feedback.hide()
   }
   vr = false
   start()

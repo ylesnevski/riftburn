@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { healthGreen } from './crown.js'
+import { createHeartbeat } from './heartbeat.js'
 
 // Align the peripheral effects to view rays in both eyes. Soft discs give
 // a bokeh effect without needing to copy and blur the scene on Quest.
 function makeVignette() {
   const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { strength: { value: new T.Vector3() } },
+    uniforms: { strength: { value: new T.Vector3() }, pulse: { value: 0 } },
     vertexShader: `
       varying vec2 offset;
       void main() {
@@ -17,6 +18,7 @@ function makeVignette() {
     fragmentShader: `
       varying vec2 offset;
       uniform vec3 strength;
+      uniform float pulse;
       float softDisc(vec2 center, float radius) {
         return 1.0 - smoothstep(0.48, 1.0, length(offset - center) / radius);
       }
@@ -34,8 +36,9 @@ function makeVignette() {
                       + softDisc(vec2(0.65, -0.16), 0.17)
                       + softDisc(vec2(0.52, -0.28), 0.08);
           critical += vec3(0.48, 0.055, 0.04) * bokeh;
+          critical.r += 0.52 * pulse;
         }
-        float dim = strength.z * (1.0 - burst);
+        float dim = (strength.z + 0.12 * pulse) * (1.0 - burst);
         float opacity = burst + dim;
         gl_FragColor = vec4((tint * burst + critical * dim) / max(opacity, 0.001), edge * opacity);
       }`
@@ -86,22 +89,26 @@ export function createVrFeedback(rig) {
   rig.add(vignette)
   const prompt = makeNotice(rig, 0.18)
   const health = makeNotice(rig, 0.27)
+  const heartbeat = createHeartbeat()
   let low = false, warningTime = 0
 
   function hide() {
+    heartbeat.stop()
+    vignette.material.uniforms.pulse.value = 0
     vignette.visible = prompt.mesh.visible = health.mesh.visible = false
     low = false
     warningTime = 0
   }
   hide()
 
-  function update(eye, orientation, { dt, hp, damage, healTime, gained, reloadHintTime, wave, waveAt, reduced }) {
+  function update(eye, orientation, { dt, audio, hp, damage, healTime, gained, reloadHintTime, wave, waveAt, reduced }) {
     const flash = reduced ? 0.24 : 0.65
     const hit = flash * T.MathUtils.smoothstep(damage, 0.3, 0.78)
     const recovery = flash * T.MathUtils.smoothstep(healTime, 0.55, 1.1)
     if (hp <= 25 && !low) warningTime = 2
     else warningTime = Math.max(0, warningTime - dt)
     low = hp <= 25
+    vignette.material.uniforms.pulse.value = heartbeat.update(dt, hp, audio) * (reduced ? 0.25 : 1)
     const dim = low ? 0.42 + (25 - hp) * 0.009 : 0
     vignette.visible = hit + recovery + dim > 0
     vignette.material.uniforms.strength.value.set(hit, recovery, dim)
