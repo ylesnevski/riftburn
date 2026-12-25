@@ -496,17 +496,28 @@ async function exerciseRounds() {
   check(feedback.prompt.visible && feedback.prompt.name.includes('WAVE 1'), 'wave countdown')
   const strength = feedback.vignette.material.uniforms.strength.value
   const pulse = feedback.vignette.material.uniforms.pulse
-  const vibrations = []
-  source.gamepad.hapticActuators = [{ pulse: (power, ms) => vibrations.push({ power, ms }) }]
+  const impacts = []
+  source.gamepad.hapticActuators = [{ pulse: (power, ms) => impacts.push({ power, ms }) }]
   hurt(75)
   update(0.01, 1, frame)
-  check(strength.x > 0 && strength.z >= 0.4, 'hit and critical health')
+  check(impacts.length === 1 && impacts[0].power > 0.7 && impacts[0].ms < 80,
+    'strong hit pulse takes priority over critical heartbeat')
+  hurt(5)
+  update(0.01, 1, frame)
+  check(hp === 25 && impacts.length === 1, 'blocked damage has no hit vibration')
+  for (let i = 0; i < 10; i++) update(0.04, 1, frame)
+  check(strength.x > 0, 'damage burst still visible after 400 ms')
+  start()
+  const vibrations = []
+  source.gamepad.hapticActuators = [{ pulse: (power, ms) => vibrations.push({ power, ms }) }]
+  hp = 25
+  update(0.01, 1, frame)
+  check(strength.z >= 0.4, 'critical health')
   check(pulse.value > 0, 'heartbeat starts on entering low health')
   check(vibrations.length === 1 && vibrations[0].power <= 0.2 && vibrations[0].ms <= 50,
     'right controller receives a light heartbeat')
   check(feedback.health.visible && feedback.health.name === 'LOW HEALTH', 'threshold warning at 25 HP')
   for (let i = 0; i < 10; i++) update(0.04, 1, frame)
-  check(strength.x > 0, 'damage burst still visible after 400 ms')
   check(vibrations.length === 2 && vibrations[1].power < vibrations[0].power &&
     vibrations[1].ms < vibrations[0].ms, 'second thump is lighter and shorter')
   for (let i = 0; i < 42; i++) update(0.04, 1, frame)
@@ -522,7 +533,12 @@ async function exerciseRounds() {
     'green recovery shows capped gain')
   for (let i = 0; i < 31; i++) update(0.04, 1, frame)
   check(!feedback.health.visible && !feedback.vignette.visible, 'healing feedback expires')
-  check(vibrations.length === beforeHealing, 'no vibration after recovery')
+  check(vibrations.length === beforeHealing + 1 && vibrations.at(-1).power < 0.3 &&
+    vibrations.at(-1).ms > 150, 'one gentle pulse for a capped pickup')
+  rig.position.set(kits[1].x, 0, kits[1].z)
+  update(0.01, 1, frame)
+  check(!kits[1].used && vibrations.length === beforeHealing + 1, 'no pickup pulse at full HP')
+  rig.position.set(0, 0, 7)
   source.gamepad.hapticActuators = []
   hurt(80)
   update(0.01, 1, frame)

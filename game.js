@@ -237,6 +237,7 @@ const kits = arenas[0].kits.map(([x, z]) => {
 })
 let healTime = 0,
   gained = 0
+let healthCue = null
 
 function pickups(dt, t) {
   healTime = Math.max(0, healTime - dt)
@@ -249,6 +250,7 @@ function pickups(dt, t) {
       gained = next - hp
       hp = next
       healTime = 1.2
+      healthCue = 'heal'
       sound(980, 0.34, 0.06)
       continue
     }
@@ -509,6 +511,7 @@ function selectArena(index) {
 }
 
 function start(local, orientation, index = 0) {
+  healthCue = null
   pistolHud.hide()
   feedback.hide()
   panel.visible = false
@@ -899,6 +902,7 @@ function hurt(n, blast = false) {
   // Distinct vase explosions still count during the contact damage cooldown.
   if (damage > 0 && !blast) return
   hp = Math.max(0, hp - n)
+  healthCue = 'hit'
   damage = 0.85
   sound(94, 0.25)
 }
@@ -1126,6 +1130,11 @@ function update(dt, t, frame) {
     gun.position.z = Math.max(0, cool) * 0.24
   }
   combat(dt, t)
+  // Use the current controller even for blast damage and the final hit.
+  if (healthCue) {
+    vibrate(controls.haptic, healthCue)
+    healthCue = null
+  }
   if (vr && state === 'playing') {
     pistolHud.update(aim, local, hp, wave, kills)
     feedback.update(local, q, {

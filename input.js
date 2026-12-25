@@ -2,21 +2,24 @@ import { StatefulGamepad, loadInputProfile } from '@iwsdk/xr-input'
 let pad
 
 const pulses = {
+  hit: [0.85, 65],
+  heal: [0.22, 180],
   shot: [0.55, 35],
   reload: [0.32, 115],
   heartbeat: [0.16, 48],
   echo: [0.09, 32],
 }
-const weaponUntil = new WeakMap()
+const suppressHeartbeatUntil = new WeakMap()
 
 export async function vibrate(haptic, cue) {
   if (!haptic?.pulse) return
   const [power, ms] = pulses[cue]
-  // A new pulse replaces the current one. Keep the heartbeat from cutting
-  // short a weapon cue, but let the next shot interrupt any vibration.
+  // A new pulse replaces the current one. Don't let a heartbeat cut short
+  // a hit, pickup, shot or reload.
   const now = performance.now()
-  if (cue === 'shot' || cue === 'reload') weaponUntil.set(haptic, now + ms)
-  else if (now < weaponUntil.get(haptic)) return
+  if (cue === 'heartbeat' || cue === 'echo') {
+    if (now < suppressHeartbeatUntil.get(haptic)) return
+  } else suppressHeartbeatUntil.set(haptic, now + ms)
   try {
     await haptic.pulse(power, ms)
   } catch {

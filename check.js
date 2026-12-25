@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { spawnSites, collect } from './balance.js'
 
-// Weapon cues take priority when heartbeat pulses fall on the same frame.
+// Gameplay cues take priority when heartbeat pulses fall on the same frame.
 const taps = []
 const actuator = { pulse: (power, ms) => taps.push(ms) }
-for (const cue of ['reload', 'heartbeat', 'shot', 'echo']) await vibrate(actuator, cue)
-assert.deepEqual(taps, [115, 35])
+for (const cue of ['reload', 'heartbeat', 'shot', 'echo', 'hit', 'heartbeat', 'heal', 'echo'])
+  await vibrate(actuator, cue)
+assert.deepEqual(taps, [115, 35, 65, 180])
 await vibrate(undefined, 'shot')
 await vibrate({ pulse: () => Promise.reject(new Error('disconnected')) }, 'reload')
 
