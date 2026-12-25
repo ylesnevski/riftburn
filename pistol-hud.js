@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { healthGreen } from './crown.js'
 
 // Each readout uses one depth-tested quad. Upload only when its values change.
 function readout(width, height, meters) {
@@ -27,10 +28,10 @@ function paintDial(mesh, hp, wave) {
     c.strokeStyle = color
     c.stroke()
   }
-  arc(103, 23, '#271723')
-  arc(103, 16, '#673039')
-  arc(103, 14, '#ff4444', hp / 100)
-  arc(108, 3, '#ffad87', hp / 100)
+  arc(103, 23, '#0b1919')
+  arc(103, 16, '#214638')
+  arc(103, 14, healthGreen, hp / 100)
+  arc(108, 3, '#baffca', hp / 100)
   arc(115, 3, '#dfac66')
   for (let i = 0; i < 3; i++) {
     const x = 128 + (i - 1) * 29
@@ -62,7 +63,7 @@ function paintStats(mesh, hp, wave, kills) {
   c.stroke(frame)
   c.textAlign = 'center'
   for (const [x, label, value, color] of [
-    [109, 'HP', hp, '#ff8778'], [299, 'WAVE', wave + '/3', '#ffdc88'], [489, 'KILLS', kills, '#99ffff']
+    [109, 'HP', hp, healthGreen], [299, 'WAVE', wave + '/3', '#ffdc88'], [489, 'KILLS', kills, '#99ffff']
   ]) {
     c.fillStyle = color
     c.font = 'bold 38px sans-serif'
@@ -70,9 +71,9 @@ function paintStats(mesh, hp, wave, kills) {
     c.font = 'bold 88px sans-serif'
     c.fillText(value, x, 171)
   }
-  c.fillStyle = '#572936'
+  c.fillStyle = '#214638'
   c.fillRect(51, 199, 496, 15)
-  c.fillStyle = '#ff5852'
+  c.fillStyle = healthGreen
   c.fillRect(51, 199, 496 * hp / 100, 15)
   map.needsUpdate = true
 }
@@ -87,6 +88,17 @@ export function createPistolHud(gun, rig) {
   const right = new T.Vector3(), top = new T.Vector3(), towardEye = new T.Vector3()
   const up = new T.Vector3(0, 1, 0)
   const basis = new T.Matrix4()
+  // Tight local bounds for the barrel, receiver and grip, including recoil.
+  // Separate boxes avoid treating the empty space below the barrel as solid.
+  const corners = []
+  function bounds(xs, ys, zs) {
+    for (const x of xs) for (const y of ys) for (const z of zs)
+      corners.push(new T.Vector3(x, y, z))
+  }
+  bounds([-0.04, 0.04], [-0.08, 0.1], [-0.36, -0.14])
+  bounds([-0.056, 0.056], [-0.08, 0.115], [-0.23, 0.11])
+  bounds([-0.055, 0.055], [-0.23, -0.08], [-0.09, 0.1])
+  const point = new T.Vector3()
   let health, stage, count, dirty = true
 
   function hide() {
@@ -113,14 +125,32 @@ export function createPistolHud(gun, rig) {
     stats.visible = !fullHud && level > 0.66 && roll + 1e-6 >= threshold && roll < 110
     if (!stats.visible) return
 
-    // All poses here are rig-local. Offset toward the player's left and
-    // billboard toward the midpoint of the eyes, keeping the text upright.
-    stats.position.copy(aim.position).addScaledVector(top, 0.016)
-    towardEye.subVectors(eye, stats.position)
+    // Project the rolled gun onto the plane through the hand. Allow 38 mm
+    // either side of the eye midpoint for stereo parallax at each depth.
+    towardEye.subVectors(eye, aim.position)
+    const distance = towardEye.length()
+    if (distance < 0.2 || Math.hypot(towardEye.x, towardEye.z) < 0.08) {
+      stats.visible = false
+      return
+    }
+    towardEye.normalize()
     right.crossVectors(up, towardEye).normalize()
-    stats.position.addScaledVector(right, -0.225)
-    towardEye.subVectors(eye, stats.position).normalize()
+    let left = 0
+    for (const corner of corners) {
+      point.copy(corner).applyQuaternion(aim.quaternion)
+      const depth = distance - point.dot(towardEye)
+      if (depth <= 0.04) continue
+      const scale = distance / depth
+      left = Math.min(left, point.dot(right) * scale - 0.038 * Math.abs(1 - scale))
+    }
+    const halfWidth = stats.geometry.parameters.width / 2
+    // Pivot about the cleared edge so facing the viewer cannot swing the
+    // middle of the right border back across the barrel.
+    const edge = left - 0.035
+    stats.position.copy(aim.position).addScaledVector(right, edge)
+    towardEye.subVectors(eye, stats.position).addScaledVector(right, halfWidth).normalize()
     right.crossVectors(up, towardEye).normalize()
+    stats.position.addScaledVector(right, -halfWidth)
     top.crossVectors(towardEye, right)
     stats.quaternion.setFromRotationMatrix(basis.makeBasis(right, top, towardEye))
     if (dirty || count !== kills) {

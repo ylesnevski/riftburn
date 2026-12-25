@@ -1,5 +1,7 @@
 // Living Crown. One logical coordinate system for the desktop and XR texture.
 // The fixed frame is painted once. The live layer updates only on change.
+export const healthGreen = '#24ff66'
+
 export function createCrown(canvas) {
   canvas.width = 1800
   canvas.height = 306
@@ -209,18 +211,18 @@ export function createCrown(canvas) {
     }
     const low = hp<=25
     const pulse = motion*Math.pow(Math.max(0,Math.sin(now*7)),4)
-    const health = low ? '#ff5943' : '#45fb92'
+    const health = healthGreen
     c.save()
     c.translate(169,124)
     if (low) c.scale(1+.18*pulse,1+.18*pulse)
-    glow(0,0,low?38+22*pulse:34,low?'#ef3424':'#168547')
+    glow(0,0,low?38+22*pulse:34,'#168547')
     path('M-7 -18H7V-7H18V7H7V18H-7V7H-18V-7H-7Z',health)
     c.restore()
-    text(hp,257,124,44,92,low?health:'#fff0cd')
-    c.fillStyle='#4b2d26'
+    text(hp,257,124,44,92,health)
+    c.fillStyle='#16362b'
     c.fillRect(143,151,154,9)
     const length = 154*clamp(hp/100)
-    c.fillStyle = gradient(150,161,[health,low?'#af1717':'#018956'])
+    c.fillStyle = gradient(150,161,[health,'#018956'])
     c.fillRect(143,151,length,9)
     if (heal) {
       const x = 143+length*(1-clamp(heal/1.2))

@@ -10,7 +10,7 @@ import { createMarrow } from './marrow.js'
 import { createPistolHud } from './pistol-hud.js'
 import { arenas, createArenas } from './arenas.js'
 import { createGate } from './gate.js'
-import { createCrown } from './crown.js'
+import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
 import './style.css'
 
@@ -224,7 +224,7 @@ shade.rotation.x = -Math.PI / 2
 const kits = arenas[0].kits.map(([x, z]) => {
   const body = aid.clone()
   body.position.set(x, 0.85, z)
-  halo(body, 0, 0, 0, 1.75, 0x24ff66)
+  halo(body, 0, 0, 0, 1.75, healthGreen)
   const pool = shade.clone()
   pool.material = shade.material.clone()
   pool.material.color.setHex(0x18ff51)

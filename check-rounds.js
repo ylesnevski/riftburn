@@ -435,6 +435,38 @@ async function exerciseRounds() {
   }
   check(stats.position.x < aim.position.x && Math.abs(new V(1,0,0).applyQuaternion(stats.quaternion).y) < 1e-6,
     'stats stay left and level')
+  // Compare projected edges of the actual meshes for both eyes, including
+  // a sideways barrel that used to cross the fixed-offset display.
+  gunPose.position.set(0.16, 1.48, -0.48)
+  for (const [yaw, tilt] of [[0.16, 0.68], [0.78, 1.1], [-0.3, 0.9]]) {
+    gunPose.orientation.setFromEuler(new T.Euler(0.05, yaw, tilt, 'YXZ'))
+    update(0.01, 1, frame)
+    check(stats.visible, 'rolled panel visible')
+    rig.updateMatrixWorld(true)
+    const inverse = rig.matrixWorld.clone().invert()
+    const forward = aim.position.clone().sub(new V(0, 1.65, 0)).normalize()
+    const axis = forward.clone().cross(up).normalize()
+    for (const offset of [-0.038, 0.038]) {
+      const eye = new V(offset, 1.65, 0)
+      const vertex = new V()
+      let gunLeft = Infinity, statsRight = -Infinity
+      function project(mesh) {
+        if (!mesh.isMesh) return
+        const matrix = inverse.clone().multiply(mesh.matrixWorld)
+        const positions = mesh.geometry.attributes.position
+        for (let i = 0; i < positions.count; i++) {
+          vertex.fromBufferAttribute(positions, i).applyMatrix4(matrix).sub(eye)
+          const x = vertex.dot(axis) / vertex.dot(forward)
+          if (mesh === stats) statsRight = Math.max(statsRight, x)
+          else gunLeft = Math.min(gunLeft, x)
+        }
+      }
+      gun.traverseVisible(project)
+      project(stats)
+      check(statsRight + 0.02 < gunLeft, 'pistol clearance at yaw ' + yaw + ', eye ' + offset)
+    }
+  }
+  gunPose.position.set(0.2, 1.25, -0.3)
   const dialVersion = dial.material.map.version
   const statsVersion = stats.material.map.version
   hp = 72
