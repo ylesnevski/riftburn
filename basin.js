@@ -54,7 +54,8 @@ export function createBasin(scene) {
     }
     const ridge = abs(sin(a*11+sin(a*17)*.7)) + .4*sin(29*a) + .22*sin(61*a)
     h += (6 + ridge*6) * exp(-((r-52-4*sin(7*a))**2)/75)
-    return -.23 + smooth(max(abs(x),abs(z)),11.8,16)*(h+.23)
+    // Meet the floor around the whole arena without z-fighting its tiles.
+    return -.008 + smooth(max(abs(x),abs(z)),12.25,17)*(h+.008)
   }
 
   const ground = new T.PlaneGeometry(128,128,160,160).rotateX(-Math.PI/2)
@@ -74,6 +75,7 @@ export function createBasin(scene) {
   const map = dustMap(rand)
   const soil = new T.MeshLambertMaterial({vertexColors:true,map})
   const terrain = new T.Mesh(ground,soil)
+  ground.computeBoundsTree()
   terrain.name = 'Caldera'
   scene.add(terrain)
 
@@ -82,6 +84,7 @@ export function createBasin(scene) {
   const basalt = new T.MeshLambertMaterial({map})
   const boulders = new T.InstancedMesh(rock, basalt, 2400)
   const pose = new T.Object3D()
+  const obstacles = []
   const shadeField = new Float32Array(p.count).fill(1)
   // Bake contact shadows into the terrain instead of adding shadow casters.
   function shadeGround(x,z,w,h) {
@@ -107,6 +110,7 @@ export function createBasin(scene) {
   for (let i=0; i<56; i++) {
     const a = i*2.4, r = 25+rand()*19, x = r*cos(a), z = r*sin(a)
     const width = 1+rand()*2.9, tall = 2+rand()*7, base = height(x,z)-1
+    obstacles.push({x,z,radius:width*1.14})
     shadeGround(x,z,width*1.4,tall)
     for (let j=0; j<7; j++) {
       const w = width*(1-j*.11)
@@ -117,8 +121,10 @@ export function createBasin(scene) {
     const a = rand()*Math.PI*2
     const r = 12.6/max(abs(cos(a)),abs(sin(a))) + rand()**1.5*25
     const x = r*cos(a), z = r*sin(a)
-    const w = Math.min((Math.max(abs(x),abs(z))-11.95)*.6,.08+rand()**5*1.5)
+    // Keep a clear apron around every exit, even at the arena corners.
+    const w = Math.min(max(.08,(max(abs(x),abs(z))-16)*.6),.08+rand()**5*1.5)
     const h = w*(.45+rand()*.9)
+    if (h > .38) obstacles.push({x,z,radius:w*.9})
     stone(x,height(x,z)+h*.18,z,w,h,w*.81,rand()<.65 ? 0x4c2933 : 0x9e4930,rand()*.8)
     if (w>.24) shadeGround(x,z,w,h)
   }
@@ -126,10 +132,44 @@ export function createBasin(scene) {
   for (let i=0; i<p.count; i++) color.fromBufferAttribute(tint,i).multiplyScalar(shadeField[i]).toArray(tint.array,i*3)
   boulders.count = count
   scene.add(boulders)
+  // Keep the instanced draw, but batch the fixed rock triangles into one
+  // spatial index for shots instead of raycasting 2,000 instances per frame.
+  const vertices = rock.attributes.position
+  const points = new Float32Array(count * vertices.count * 3)
+  const v = new T.Vector3()
+  for (let i=0; i<count; i++) {
+    boulders.getMatrixAt(i,pose.matrix)
+    for (let j=0; j<vertices.count; j++)
+      v.fromBufferAttribute(vertices,j).applyMatrix4(pose.matrix).toArray(points,(i*vertices.count+j)*3)
+  }
+  const collision = new T.BufferGeometry()
+  collision.setAttribute('position',new T.BufferAttribute(points,3))
+  collision.computeBoundsTree()
+  const rockSurface = new T.Mesh(collision, basalt)
   terrain.visible = boulders.visible = false
-  return (visible, frozen) => {
+  function show(visible, frozen) {
     soil.color.setHex(frozen ? 0x66caff : 0xffffff)
     basalt.color.copy(soil.color)
     terrain.visible = boulders.visible = visible
   }
+
+  // Sample the rendered triangles, including the jittered crater edges.
+  const down = new T.Raycaster(new T.Vector3(), new T.Vector3(0,-1,0))
+  down.firstHitOnly = true
+  function elevation(x,z) {
+    const edge = max(abs(x),abs(z))
+    if (edge <= 12) return 0
+    down.ray.origin.set(x,30,z)
+    const surface = down.intersectObject(terrain, false)[0]?.point.y ?? height(x,z)
+    return surface * smooth(edge,12,12.4)
+  }
+
+  function blocks(position, radius) {
+    const {x,z} = position
+    if (max(abs(x),abs(z)) < 14) return false
+    if (x*x + z*z > (45-radius)**2) return true
+    return obstacles.some(o => (o.x-x)**2 + (o.z-z)**2 < (o.radius+radius)**2)
+  }
+
+  return { show, elevation, blocks, surfaces: [terrain, rockSurface] }
 }

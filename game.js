@@ -32,7 +32,7 @@ renderer.xr.enabled = true
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 renderer.shadowMap.autoUpdate = false
-const camera = new T.PerspectiveCamera(72, 1, 0.035, 110)
+const camera = new T.PerspectiveCamera(72, 1, 0.035, 150)
 scene.add(rig)
 rig.add(camera)
 
@@ -82,15 +82,15 @@ clouds.wrapS = clouds.wrapT = T.RepeatWrapping
 clouds.magFilter = clouds.minFilter = T.LinearFilter
 clouds.needsUpdate = true
 const sky = new T.Mesh(
-  new T.SphereGeometry(75, 32, 24),
+  new T.SphereGeometry(90, 32, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
     uniforms: { ice: { value: false }, clouds: { value: clouds } },
     vertexShader: `
       varying vec3 ray;
       void main() {
-        ray = position - cameraPosition;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        ray = position;
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix)*position,1.)).xyww;
       }`,
     fragmentShader: `
       varying vec3 ray;
@@ -163,7 +163,7 @@ const [level, gun, imp, warden, aid, vaseModel] = await Promise.all(
   throw e
 })
 const walls = createWalls(scene, level)
-const showBasin = createBasin(scene)
+const basin = createBasin(scene)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
 for (const model of [level, gun, imp, warden, aid, vaseModel])
@@ -527,7 +527,7 @@ function placeAtSpawn(local, orientation) {
 
 function selectArena(index, playing = true) {
   walls.reset(playing ? index : null)
-  showBasin(playing, index)
+  basin.show(playing, index)
   gate.reset()
   arenaIndex = index
   switchArena(index)
@@ -854,7 +854,10 @@ function slide(p, delta, r) {
   for (const axis of ['x', 'z']) {
     const prev = p[axis]
     p[axis] += delta[axis]
-    if (blocked(p, r) || (p === head && gate.blocks(p))) p[axis] = prev
+    const obstructed = p === head
+      ? inCover(p,r) || gate.blocks(p) || walls.blocks(p,r) || basin.blocks(p,r)
+      : blocked(p,r)
+    if (obstructed) p[axis] = prev
   }
 }
 
@@ -882,13 +885,20 @@ function traceWall(origin, dir, range) {
   ray.set(origin, dir)
   ray.far = range
   const hit = ray.intersectObject(level)[0]
-  return walls.trace(origin, dir, hit?.distance ?? range) ?? hit
+  const panel = walls.trace(origin, dir, hit?.distance ?? range)
+  const nearest = panel ?? hit
+  if (Math.max(Math.abs(origin.x),Math.abs(origin.z)) < 11 && nearest) return nearest
+  ray.far = nearest?.distance ?? range
+  return ray.intersectObjects(basin.surfaces, false)[0] ?? nearest
 }
 
 function wallHit(origin, dir) {
   const hit = traceWall(origin, dir, 36)
   wallBay = hit?.bay
-  if (wallBay) wallNormal.copy(wallBay.normal)
+  if (wallBay) {
+    wallNormal.copy(wallBay.normal)
+    if (wallNormal.dot(dir) > 0) wallNormal.negate()
+  }
   else if (hit) wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
   else wallNormal.set(0, 0, 0)
   return hit?.distance ?? 36
@@ -1085,7 +1095,7 @@ function vaseBlast(origin) {
   sound(2690, 0.48, 0.018)
 
   // Match the Havok player capsule center, including jump height.
-  const playerCenter = new V(head.x, height + 0.82, head.z)
+  const playerCenter = new V(head.x, rig.position.y + 0.82, head.z)
   const loss = blastDamage(playerCenter.distanceTo(origin), 30)
   if (loss) hurt(loss, true)
 
@@ -1174,10 +1184,10 @@ function combat(dt, t) {
     const travel = velocity.clone().normalize()
     const step = velocity.length() * dt
     const impact = movingHit(s.position, travel, step, true)
-    // Let missed shots travel beyond the movement boundary to the actual
-    // arches. Only test the detailed perimeter when a shot is near it.
+    // Shots aimed downhill can hit the arena floor before reaching a breach.
     const edge = Math.max(Math.abs(s.position.x), Math.abs(s.position.z))
-    const wall = edge + step >= 10 && traceWall(s.position, travel, impact?.distance ?? step)
+    const wall = (edge + step >= 10 || s.position.y <= step) &&
+      traceWall(s.position, travel, impact?.distance ?? step)
     if (wall) {
       s.position.addScaledVector(travel, wall.distance)
       const normal = wall.bay?.normal ?? wall.face.normal.clone().transformDirection(wall.object.matrixWorld)
@@ -1198,8 +1208,8 @@ function combat(dt, t) {
     s.position.addScaledVector(s.userData.velocity, dt)
     const contact = s.position.distanceTo(head) < 0.49
     if (contact) hurt(7)
-    const escaped = Math.max(Math.abs(s.position.x), Math.abs(s.position.z)) > 12
-    if (contact || escaped || inCover(s.position, 0.1) || s.position.y < 0 || s.position.y > 8) {
+    const escaped = s.position.lengthSq() > 50*50
+    if (contact || escaped || inCover(s.position, 0.1) || s.position.y < -6 || s.position.y > 18) {
       if (!contact && !escaped) enemyEffects.impact(s.position, travel.negate(), true)
       scene.remove(s)
       shots.splice(i, 1)
@@ -1339,7 +1349,6 @@ function update(dt, t, frame) {
   jumpHeld = controls.jump
   height = Math.max(0, height + lift * dt - 6 * dt * dt)
   lift = height > 0 ? lift - 12 * dt : 0
-  rig.position.y = height
   // Rotate about the tracked head, even when standing off the room origin.
   head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
   rig.rotation.y += vr ? turnVr(controls.turnAxis, prefs.turn, dt) : turn * dt
@@ -1352,9 +1361,10 @@ function update(dt, t, frame) {
     .multiplyScalar(side)
     .addScaledVector(forward, advance)
   slide(head, delta.multiplyScalar(dt), 0.28)
+  head.y = offset.y + basin.elevation(head.x, head.z) + height
   rig.position.copy(head).sub(offset)
   rig.updateMatrixWorld(true)
-  physics.step(dt, t, head, height)
+  physics.step(dt, t, head, rig.position.y)
 
   // Keep movement and Havok active after the match, but stop combat.
   if (state === 'exit' && gate.update(dt, head, reducedMotion.matches)) {

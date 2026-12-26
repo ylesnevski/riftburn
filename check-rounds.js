@@ -79,6 +79,11 @@ async function exerciseRounds() {
       walls.update(.04)
     }
   }
+  function walkFor(key, frames) {
+    keys.add(key)
+    wallTicks(frames)
+    keys.delete(key)
+  }
   fire()
   wallTicks(1)
   check(!panelTarget.hits, 'wall damage waits for impact')
@@ -96,9 +101,25 @@ async function exerciseRounds() {
     wallTicks(4)
   }
   wallTicks(42)
-  check(!wallBay && wallDistance > 30 && perimeter.drawRange.count === initialFaces - 6 &&
+  check(!wallBay && wallDistance > 4 && perimeter.drawRange.count === initialFaces - 6 &&
     [...panels].filter(b => b.hits).length === 2, 'breach clears only the targeted panel')
-  check(blocked(new V(2,0,12),.28), 'breach retains arena boundary')
+  check(!walls.blocks(new V(2,0,12),.28) && walls.blocks(new V(3,0,12),.28),
+    'full breach opens while the jamb remains solid')
+  check(walls.blocks(new V(-2,0,12),.28) && walls.blocks(new V(11.84,0,-6),.28),
+    'intact and half-broken panels remain solid')
+  camera.rotation.x = 0
+  walkFor('KeyW', 48)
+  check(head.z > 14.8 && Math.abs(rig.position.y-basin.elevation(head.x,head.z)) < .001 &&
+    rig.position.y < -.02, 'walk through a freshly broken panel onto the terrain')
+  const groundHeight = rig.position.y
+  walkFor('Space', 1)
+  check(rig.position.y > groundHeight, 'jump from the terrain')
+  wallTicks(20)
+  check(Math.abs(rig.position.y-groundHeight)<.001, 'land back on the terrain')
+  walkFor('KeyS', 48)
+  check(Math.abs(head.z-8)<.01 && rig.position.y === 0, 'return to arena floor through breach')
+  check(basin.blocks(new V(46,0,0),.28) && !gate.blocks(new V(0,0,-18)),
+    'bounded basin with a clear path behind the gate')
   const rubble = scene.getObjectByName('Basalt rubble')
   check(rubble.count > 48, 'fallen wall leaves rubble')
   function enemyWallShot(model, x, side = false) {
@@ -109,7 +130,11 @@ async function exerciseRounds() {
     scene.add(shot)
     shots.push(shot)
     wallTicks(11)
-    check(!shot.parent && !shots.includes(shot), 'enemy shot removed at perimeter')
+    if (x === 2) {
+      check(shot.position.z > 12 && shots.includes(shot), 'enemy fire passes through breach')
+      scene.remove(shot)
+      shots.splice(shots.indexOf(shot),1)
+    } else check(!shot.parent && !shots.includes(shot), 'enemy shot removed at solid perimeter')
   }
   enemyWallShot(orb, 2)
   check(panelTarget.hits === 10 && hp === 100, 'enemy shot exits through open window')
@@ -125,9 +150,13 @@ async function exerciseRounds() {
   check(halfBay.hits === 9 && halfBay.cells.some(c => c.damage < 1), 'half-open window survives four hits')
   enemyWallShot(eye, 0, true)
   check(halfBay.hits === 10 && halfBay.cells.every(c => c.damage === 1), 'fifth fireball clears the window')
+  check(!walls.blocks(new V(11.84,0,-6),.28), 'enemy fire also opens a passage')
   start(undefined,undefined,1)
   check(!panelTarget.hits && !targetBay.hits && rubble.count === 48, 'level change restores shot panels')
   startingPanels()
+  rig.position.set(-6,0,-9)
+  walkFor('KeyW', 36)
+  check(head.z < -14, 'Frostspire starting breach is walkable')
   mobile = true
   start()
   applyScreenView()

@@ -49,7 +49,9 @@ Clear the Ossuary and follow the glowing arrows through the blue gate. You enter
 
 Tap **A** on the right controller, **X** on the left, **Jump** on mobile, or **right click** or **Space** on desktop to jump. Release before jumping again. The cyan dot shows the current line of fire. Bolts travel at 24 meters per second and stop at cover, so aim slightly ahead of a moving target.
 
-Each arena starts with one open window and one half-broken window. Both player shots and enemy fireballs crack the dark stone between the pale arches. Further hits break away pieces and reveal the crater basin outside. Ten hits clear a fresh panel. The half-broken window needs five more. Damage lasts across waves and resets when you restart or change levels. The arches and arena boundary stay in place.
+Each arena starts with one open window and one half-broken window. Both player shots and enemy fireballs crack the dark stone between the pale arches. Ten hits clear a fresh panel. The half-broken window needs five more. Damage lasts across waves and resets when you restart or change levels.
+
+Walk through the center of any fully cleared arch to explore the crater basin. You can also use the opening on the left as soon as the level starts. Walk around large rocks and return through any open arch. The playable basin extends 45 meters from the arena center. Enemies stay inside, but shots can travel through openings in both directions. The glowing gate still leads to Frostspire.
 
 The sun casts shadows through a single 1536 px shadow map refreshed at most 24 times per second in VR. The portal and weapon use two unshadowed point lights. In VR, a soft light downrange replaces the desktop muzzle burst and the projectile fades in away from the headset. The wall and column halos use one instanced draw instead of a full-screen bloom pass.
 

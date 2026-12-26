@@ -103,6 +103,56 @@ export function createWalls(scene, level) {
     }
   }
   const geo = new T.BufferGeometry()
+  // The ivory crossbars are baked into the same GLB mesh as the arches.
+  // Collapse their vertices to a point only for a fully opened passage.
+  let ivory
+  level.getObjectByName('Ossuary').traverse(mesh => {
+    if (mesh.material?.name === 'Ossuary_Ivory') ivory = mesh.geometry
+  })
+  const trim = ivory.attributes.position
+  const vertex = new T.Vector3()
+  for (const bay of bays) bay.bars = []
+  // Only the crossbar triangles fit entirely inside this height band.
+  // Individual jamb vertices also sit at elbow height and must stay put.
+  const barIndices = new Set()
+  for (let i = 0; i < ivory.index.count; i += 3) {
+    const tri = ivory.index.array.subarray(i, i + 3)
+    if (tri.every(j => trim.getY(j) > .92 && trim.getY(j) < 1.76))
+      for (const j of tri) barIndices.add(j)
+  }
+  for (const i of barIndices) {
+    vertex.fromBufferAttribute(trim, i)
+    for (const bay of bays) {
+      const inset = depth + vertex.dot(bay.normal)
+      if (inset >= .13 && inset <= .41 && Math.abs(vertex.dot(bay.right) - bay.center.dot(bay.right)) < 1.17)
+        bay.bars.push([i, vertex.clone()])
+    }
+  }
+  function syncBars() {
+    let changed = false
+    for (const bay of bays) {
+      const open = bay.hits === collapseHits
+      if (open === !!bay.open) continue
+      bay.open = open
+      for (const [i, original] of bay.bars) {
+        const v = open ? bay.center : original
+        trim.setXYZ(i, v.x, v.y, v.z)
+      }
+      changed = true
+    }
+    if (changed) {
+      trim.needsUpdate = true
+      ivory.boundsTree.refit()
+    }
+  }
+
+  function blocks(p, radius) {
+    const edge = Math.max(Math.abs(p.x), Math.abs(p.z))
+    if (edge < 11.2 - radius || edge > 12.1 + radius) return false
+    // Keep the side jambs solid, including when approaching from outside.
+    return !bays.some(bay => bay.open && p.dot(bay.normal) === -edge &&
+      Math.abs(p.dot(bay.right) - bay.center.dot(bay.right)) < 1.04 - radius)
+  }
   const pos = new T.Float32BufferAttribute(positions, 3).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', pos)
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
@@ -127,12 +177,15 @@ export function createWalls(scene, level) {
     geo.index.needsUpdate = true
   }
   rebuild()
+  material.side = T.DoubleSide
   const wall = new T.Mesh(geo, material)
   wall.name = 'Fractured basalt'
   wall.castShadow = wall.receiveShadow = true
   scene.add(wall)
   // Leave small remnants at the foot of the arch, clear of the play area.
-  const rubble = new T.InstancedMesh(new T.IcosahedronGeometry(1), material, bays.length * 24)
+  const chips = new T.IcosahedronGeometry(1)
+  chips.setAttribute('color', new T.BufferAttribute(new Float32Array(chips.attributes.position.count * 3).fill(1),3))
+  const rubble = new T.InstancedMesh(chips, material, bays.length * 24)
   rubble.name = 'Basalt rubble'
   rubble.count = 0
   rubble.castShadow = rubble.receiveShadow = true
@@ -145,6 +198,9 @@ export function createWalls(scene, level) {
     bay.rubble++
     const size = .09 + random()*.2
     stone.position.copy(cell.pivot).addScaledVector(bay.normal,.17 + random()*.49)
+    // Keep a footpath between the piles when the last stones fall.
+    const across = cell.pivot.dot(bay.right) - bay.center.dot(bay.right)
+    if (Math.abs(across) < .99) stone.position.addScaledVector(bay.right, (across < 0 ? -1 : 1)*.99 - across)
     stone.position.y = size*.33
     stone.scale.set(size*1.35, size*.64, size)
     stone.rotation.set(.5*random(), random()*6.28, .4*random())
@@ -184,7 +240,7 @@ export function createWalls(scene, level) {
     for (const bay of bays) {
       if (bay.hits >= collapseHits) continue
       const speed = -dir.dot(bay.normal)
-      if (speed <= 0) continue
+      if (Math.abs(speed) < 1e-7) continue
       const distance = (depth + origin.dot(bay.normal)) / speed
       if (distance < 0 || distance >= limit) continue
       point.copy(origin).addScaledVector(dir, distance).sub(bay.center)
@@ -198,6 +254,7 @@ export function createWalls(scene, level) {
   function strike(bay, impact) {
     if (bay.hits >= collapseHits) return false
     bay.hits++
+    if (bay.hits === collapseHits) syncBars()
     if (bay.hits === 1) {
       bay.rubble = 0
       rebuild()
@@ -307,7 +364,8 @@ export function createWalls(scene, level) {
     pos.needsUpdate = true
     normals.clearUpdateRanges()
     normals.needsUpdate = true
+    syncBars()
     rebuild()
   }
-  return { trace, strike, blast, update, reset }
+  return { trace, strike, blast, update, reset, blocks }
 }

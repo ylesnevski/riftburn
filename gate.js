@@ -77,7 +77,7 @@ export function createGate(scene, clouds) {
     return crossed
   }
   function blocks(p) {
-    return p.z < -9.95 && Math.abs(p.x) < 3.5 && (!ready || Math.abs(p.x) > 2.45)
+    return p.z < -9.95 && p.z > -12.4 && Math.abs(p.x) < 3.5 && (!ready || Math.abs(p.x) > 2.45)
   }
   return { reset, update, blocks }
 }
