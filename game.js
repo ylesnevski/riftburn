@@ -12,6 +12,8 @@ import { createMarrow, magazineSize, refillProgress } from './marrow.js'
 import { createPistolHud } from './pistol-hud.js'
 import { createVrFeedback } from './vr-feedback.js'
 import { arenas, createArenas } from './arenas.js'
+import { createWalls } from './walls.js'
+import { createBasin } from './basin.js'
 import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
@@ -110,6 +112,24 @@ const sky = new T.Mesh(
         col += vec3(.34,.18,.062)*exp(-r*7.);
         col = mix(vec3(.46,.29,.315)+.33*mist,col,smoothstep(.062,.065,r));
         col += vec3(.93,.65,.36)*exp(-abs(r-.065)*220.);
+        // A low banded giant and its smaller satellite beyond the crater rim.
+        vec3 axis = normalize(vec3(.18,.32,1.));
+        vec3 q = (d-axis)/.164;
+        float radius = length(q);
+        if(radius<1.) {
+          float z = sqrt(max(0.,1.-radius*radius));
+          float band = q.y+.28*q.x+.12*z+.035*texture2D(clouds,q.xy*.012).r;
+          float strata = .62*texture2D(clouds,vec2(q.x*.003,band*.047)).r
+                       + .25*texture2D(clouds,vec2(q.x*.006,band*.13)).r
+                       + .13*texture2D(clouds,vec2(q.x*.03,band*.24)).r;
+          vec3 gas = mix(vec3(.21,.17,.34),vec3(1.,.75,.56),strata);
+          float light = smoothstep(-.35,.55,dot(vec3(q.xy,z),vec3(-.69,.55,.3)));
+          gas *= .48+light*.83;
+          gas += vec3(.52,.38,.29)*pow(1.-z,2.);
+          col = mix(col,gas,.88*(1.-smoothstep(.985,1.,radius)));
+        }
+        float moon = length(d-normalize(vec3(-.11,.26,1.)));
+        col = mix(col,vec3(.45,.31,.4)+.27*mist,1.-smoothstep(.04,.042,moon));
         if(ice) col = col.bgr * vec3(.54,.77,1.1);
         gl_FragColor = vec4(col,1.);
       }`,
@@ -142,6 +162,8 @@ const [level, gun, imp, warden, aid, vaseModel] = await Promise.all(
   $('status').textContent = 'Level loading failed. ' + e.message
   throw e
 })
+const walls = createWalls(scene, level)
+const showBasin = createBasin(scene)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
 for (const model of [level, gun, imp, warden, aid, vaseModel])
@@ -504,6 +526,8 @@ function placeAtSpawn(local, orientation) {
 }
 
 function selectArena(index) {
+  walls.reset()
+  showBasin(false, index)
   gate.reset()
   arenaIndex = index
   switchArena(index)
@@ -852,10 +876,17 @@ function movingHit(origin, dir, range, propsOnly = false) {
 }
 
 const wallNormal = new V()
+let wallBay
 function wallHit(origin, dir) {
   ray.set(origin, dir)
   ray.far = 36
   const hit = ray.intersectObject(level)[0]
+  const panel = walls.trace(origin, dir, hit?.distance ?? 36)
+  wallBay = panel?.bay
+  if (panel) {
+    wallNormal.copy(wallBay.normal)
+    return panel.distance
+  }
   if (hit) wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
   else wallNormal.set(0, 0, 0)
   return hit?.distance ?? 36
@@ -923,6 +954,7 @@ function fire() {
   bolt.travel.copy(direction)
   // Static geometry is tested once. Only moving targets need per-frame checks.
   bolt.remaining = vr ? wallDistance : wallHit(barrel, direction)
+  bolt.bay = wallBay
   bolt.normal ??= new V()
   bolt.normal.copy(wallNormal)
   bolts.push(bolt)
@@ -1015,7 +1047,13 @@ function advanceBolts(dt) {
         sound(810, 0.16)
       }
     } else if (bolt.remaining <= 0 && bolt.normal.lengthSq()) {
-      enemyEffects.impact(bolt.position, bolt.normal)
+      if (!bolt.bay || walls.strike(bolt.bay, bolt.position)) {
+        enemyEffects.impact(bolt.position, bolt.normal)
+        if (bolt.bay) {
+          showBasin(true, arenaIndex)
+          sound(130, .24, .065)
+        }
+      }
     }
     if (intercept || hit || bolt.remaining <= 0) {
       scene.remove(bolt)
@@ -1389,7 +1427,10 @@ renderer.setAnimationLoop((ms, frame) => {
     foldBloom(hero, 0.14 * (1 + Math.sin(idle * 1.15)))
   } else update(dt, t, frame)
   // Finish the final enemy's animation even during a countdown or victory.
-  if (state !== 'menu' && !vrSettings.mesh.visible) enemyEffects.update(dt, head, bolts, shots, vr)
+  if (state !== 'menu' && !vrSettings.mesh.visible) {
+    enemyEffects.update(dt, head, bolts, shots, vr)
+    walls.update(dt)
+  }
   if (!vr) fps(ms, prefs.fps && state !== 'menu', false)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
   renderer.render(scene, camera)

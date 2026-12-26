@@ -49,6 +49,52 @@ async function exerciseRounds() {
     for (const type of ['keydown', 'keyup'])
       window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyR' }))
   }
+  start()
+  const perimeter = scene.getObjectByName('Fractured basalt').geometry
+  const panels = new Set()
+  for (const dir of [new V(1,0,0), new V(-1,0,0), back, new V(0,0,1)]) {
+    for (let lane=-10; lane<=10; lane+=4) {
+      const origin = new V(dir.z*lane,2.4,-dir.x*lane)
+      panels.add(walls.trace(origin,dir,36).bay)
+    }
+  }
+  check(panels.size === 24 && perimeter.drawRange.count === 144, '24 intact basalt panels')
+  rig.position.set(2,0,8)
+  camera.rotation.set(.16,Math.PI,0,'YXZ')
+  tick()
+  const panelTarget = wallBay
+  check(panelTarget && !active('Caldera'), 'aim at intact rear panel')
+  function wallTicks(n) {
+    for (let i=0; i<n; i++) {
+      tick()
+      walls.update(.04)
+    }
+  }
+  fire()
+  wallTicks(1)
+  check(!panelTarget.hits, 'wall damage waits for impact')
+  wallTicks(3)
+  check(panelTarget.hits === 1 && panelTarget.cells.some(c => c.damage > 0) &&
+    perimeter.drawRange.count > 144 && active('Caldera'), 'first hit cracks the dark stone')
+  fire()
+  wallTicks(4)
+  const loose = panelTarget.cells.find(c => c.damage === 1)
+  const beforeDrop = perimeter.attributes.position.getY(loose.start)
+  wallTicks(18)
+  check(perimeter.attributes.position.getY(loose.start) < beforeDrop, 'fractured stone falls')
+  for (let i=2; i<10; i++) {
+    fire()
+    wallTicks(4)
+  }
+  wallTicks(42)
+  check(!wallBay && wallDistance > 30 && perimeter.drawRange.count === 138 &&
+    [...panels].filter(b => b.hits).length === 1, 'breach clears only the targeted panel')
+  check(blocked(new V(2,0,12),.28), 'breach retains arena boundary')
+  const rubble = scene.getObjectByName('Basalt rubble')
+  check(rubble.count > 0, 'fallen wall leaves rubble')
+  start(undefined,undefined,1)
+  check(!panelTarget.hits && !rubble.count && !active('Caldera') && perimeter.drawRange.count === 144,
+    'level change restores all walls')
   mobile = true
   start()
   applyScreenView()
@@ -158,7 +204,7 @@ async function exerciseRounds() {
   check(!bolts.length && first.userData.hp === 3, 'projectile damage')
   check(first.userData.flinch > 0, 'hit reaction')
   enemyEffects.update(0.04, head)
-  const spray = scene.children.find((child) => child.isInstancedMesh && child.instanceColor)
+  const spray = scene.getObjectByName('Enemy particles')
   check(spray?.visible && spray.count > 0, 'red splash')
   for (let i = 0; i < 3; i++) {
     mouse = true

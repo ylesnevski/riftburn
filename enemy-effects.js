@@ -21,6 +21,7 @@ export function createEnemyEffects(scene, halo) {
     capacity
   )
   drops.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  drops.name = 'Enemy particles'
   drops.frustumCulled = false
   drops.visible = false
   scene.add(drops)
