@@ -525,6 +525,14 @@ const turnVr = createTurn()
 let pausedAt = 0, releaseTrigger = false
 let pausedMs = 0
 let mobile = false, gameFullscreen = false, landscapeLocked = false
+let viewScale = 1
+
+function applyScreenView() {
+  camera.fov = mobile ? prefs.mobileFov : prefs.desktopFov
+  camera.updateProjectionMatrix()
+  // Relative size of the visible plane at the original 72° gun distance.
+  viewScale = Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / Math.tan(T.MathUtils.degToRad(36))
+}
 
 function start(local, orientation, index = 0) {
   turnVr(0, prefs.turn, 0)
@@ -637,6 +645,7 @@ function resumeGame() {
   if (!pauseDialog.open) return
   pausedMs += shiftDeadlines()
   pauseDialog.close()
+  applyScreenView()
   if (mobile) $('touch').hidden = false
   else renderer.domElement.requestPointerLock?.()?.catch(() => {})
 }
@@ -682,8 +691,7 @@ $('play').onclick = async (event) => {
   document.body.classList.toggle('touch', mobile)
   enableAudio()
   start()
-  camera.fov = 72
-  camera.updateProjectionMatrix()
+  applyScreenView()
   // Request pointer lock first. Fullscreen consumes the click's activation.
   if (!mobile) renderer.domElement.requestPointerLock?.()?.catch(() => {})
   if (!document.fullscreenElement && document.fullscreenEnabled) {
@@ -1183,8 +1191,11 @@ function update(dt, t, frame) {
     }
   } else if (mobile) {
     controls = touch.read()
-    camera.rotation.y -= controls.yaw * 2.8 * dt + controls.swipeX
-    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - controls.pitch * 1.9 * dt - controls.swipeY, -1.45, 1.45)
+    // Ease down both swipe and stick speed as the view narrows.
+    const sensitivity = Math.sqrt(viewScale)
+    camera.rotation.y -= (controls.yaw * 2.8 * dt + controls.swipeX) * sensitivity
+    const pitch = (controls.pitch * 1.9 * dt + controls.swipeY) * sensitivity
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - pitch, -1.45, 1.45)
     q.copy(camera.quaternion)
     if (controls.reload && state === 'playing') reloadRequested = true
   } else {
@@ -1201,7 +1212,11 @@ function update(dt, t, frame) {
   if (!vr) {
     aim.visible = true
     const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
-    aim.position.set(offsetX, -0.175, -0.425).applyQuaternion(q).add(local)
+    // Keep the gun in the lower right without pushing the muzzle too far
+    // forward at narrow FOVs or bringing it up to the eye at wide ones.
+    const depth = T.MathUtils.clamp(0.425 / viewScale, 0.36, 0.58)
+    const framing = viewScale * depth / 0.425
+    aim.position.set(offsetX * framing, -0.175 * framing, -depth).applyQuaternion(q).add(local)
     aim.quaternion
       .copy(q)
       .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.12, 0.12, 0)))

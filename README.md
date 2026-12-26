@@ -30,6 +30,8 @@ The game models and textures are included. Blender is only needed to edit or reg
 
 Open **Settings** on the title screen or from the pause menu. On desktop and mobile, choose **Done** to return to the pause menu, then **Resume** to continue or **Quit to main menu** to end the run. Changes are saved in this browser when local storage is available. The **FPS counter** shows rendered frames per second during play. **God mode** prevents damage from enemies and explosions. Both are off by default.
 
+**Vertical field of view** saves separate angles for desktop (50–95°, default 72°) and mobile (45–80°, default 56°). Lower values make distant enemies appear larger. The gun framing adjusts with the view, and mobile aiming slows down for narrower angles. Changes take effect when you start or resume play. VR uses the headset's projection.
+
 In VR, press **B** or **Y** to pause and open settings. Move either stick up or down to highlight a row. Push left or right to choose an option, or pull a trigger to toggle it. Press B or Y again or select **Done** to return.
 
 - **Two hands** (default) uses the left stick to move and strafe and the right stick to turn. A or X jumps.

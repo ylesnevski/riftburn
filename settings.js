@@ -1,6 +1,10 @@
 import * as T from 'three'
 
 const storageKey = 'riftburn.settings'
+const fieldsOfView = [
+  ['desktopFov', 'Desktop', 50, 95, 72],
+  ['mobileFov', 'Mobile', 45, 80, 56],
+]
 const rows = [
   ['fps', 'FPS counter', [false, true], ['Off', 'On']],
   ['god', 'God mode', [false, true], ['Off', 'On']],
@@ -11,9 +15,14 @@ const rows = [
 
 export function createSettings() {
   const prefs = { fps: false, god: false, hands: 2, hand: 'right', turn: 'snap' }
+  for (const [key, , , , initial] of fieldsOfView) prefs[key] = initial
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey))
     for (const [key, , values] of rows) if (values.includes(saved?.[key])) prefs[key] = saved[key]
+    for (const [key, , min, max] of fieldsOfView) {
+      const value = saved?.[key]
+      if (Number.isInteger(value) && value >= min && value <= max) prefs[key] = value
+    }
   } catch { /* Storage is optional in private browsing. */ }
 
   const dialog = document.getElementById('settings')
@@ -42,6 +51,23 @@ export function createSettings() {
     })
     group.append(row)
   }
+  // FOV belongs to the flat-screen cameras only. WebXR supplies its own projection.
+  const gameplay = choices.firstElementChild
+  gameplay.insertAdjacentHTML('beforeend', '<h3>Vertical field of view</h3>')
+  for (const [key, name, min, max] of fieldsOfView) {
+    const row = document.createElement('label')
+    row.className = 'fov'
+    row.innerHTML = `<span>${name}</span>
+      <input id="${key}" aria-label="${name} field of view" type="range" min="${min}" max="${max}" value="${prefs[key]}">
+      <output for="${key}">${prefs[key]}°</output>`
+    const slider = row.querySelector('input')
+    slider.oninput = () => {
+      prefs[key] = slider.valueAsNumber
+      row.querySelector('output').value = prefs[key] + '°'
+      save()
+    }
+    gameplay.append(row)
+  }
   function describe() {
     const mapping = prefs.hands === 2 ? 'Left stick moves. Right stick turns.'
       : 'Stick moves. Hold grip and tilt the stick to turn.'
@@ -55,6 +81,9 @@ export function createSettings() {
     const values = rows.find(row => row[0] === key)[2]
     dialog.querySelectorAll('input[name="' + key + '"]')[values.indexOf(value)].checked = true
     describe()
+    save()
+  }
+  function save() {
     try { localStorage.setItem(storageKey, JSON.stringify(prefs)) } catch { /* Use session values. */ }
   }
   describe()

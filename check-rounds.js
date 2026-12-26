@@ -49,6 +49,21 @@ async function exerciseRounds() {
     for (const type of ['keydown', 'keyup'])
       window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyR' }))
   }
+  mobile = true
+  start()
+  applyScreenView()
+  tick()
+  check(camera.fov === 56 && viewScale < 1 && aim.position.z < -0.5, 'narrow mobile view and gun framing')
+  const projection = camera.projectionMatrix.elements[5]
+  pauseGame()
+  $('mobileFov').value = '65'
+  $('mobileFov').dispatchEvent(new Event('input'))
+  resumeGame()
+  check(camera.fov === 65 && camera.projectionMatrix.elements[5] < projection, 'resume applies new mobile view')
+  mobile = false
+  $('touch').hidden = true
+  applyScreenView()
+  check(camera.fov === 72 && viewScale === 1, 'desktop view independent of mobile')
   start()
   for (const id of [4, 3, 5, 6]) {
     const z = rig.position.z

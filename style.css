@@ -151,17 +151,28 @@ body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
 .choice span { display:block; line-height:36px; border-radius:3px; color:#e7ceb1; font-size:17px }
 .choice input:checked + span,#done,#resume { background:linear-gradient(#ffe8af,#dfa65c); color:#2c160b }
 .choice input:focus-visible + span { outline:2px solid #85faff; outline-offset:2px }
+.fov { display:grid; grid-template-columns:74px 1fr 40px; align-items:center; min-height:40px }
+.fov input { width:100%; min-width:0; height:36px; margin:0; accent-color:#ffce80; cursor:pointer }
+.fov output { text-align:right; color:#ffe2ae; font-variant-numeric:tabular-nums }
 #mapping { font-size:16px; color:#ebd1b3; margin:10px 0 18px; min-height:2.5em }
 #done { width:100% }
 #fps {
   position:fixed; right:10px; top:10px; padding:6px 9px; color:#96ffe5; background:#100e16d9;
   font:700 14px monospace; pointer-events:none; border-radius:4px
 }
-@media (max-height:520px) and (min-width:600px) {
+@media (max-height:660px) and (min-width:600px) {
   #settings { width:min(740px,96vw); padding:14px 22px }
   #settings h2 { font-size:24px; margin:0 }
   #choices { display:grid; grid-template-columns:1fr 1fr; column-gap:24px }
   #settings h3 { margin-top:4px }
   #mapping { margin:6px 0 10px; min-height:0 }
   #done { height:40px }
+}
+@media (max-height:390px) and (min-width:600px) {
+  #settings { padding-block:10px }
+  #settings h2 { font-size:21px }
+  #settings h3 { margin:2px 0 }
+  .choice { min-height:46px }
+  .fov,.fov input { min-height:32px; height:32px }
+  #mapping { margin:4px 0 8px; font-size:15px }
 }
