@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { blastDamage } from './balance.js'
 
 const collapseHits = 10
 
@@ -229,6 +230,20 @@ export function createWalls(scene, level) {
     return true
   }
 
+  function blast(origin, radius) {
+    for (const bay of bays) {
+      if (bay.hits >= collapseHits) continue
+      // Measure to the nearest point on the panel so a corner blast can
+      // catch both walls. strike may move the impact to the surviving rim.
+      const offset = point.subVectors(origin, bay.center).dot(bay.right)
+      const impact = bay.center.clone().addScaledVector(bay.right, T.MathUtils.clamp(offset, -2, 2))
+      impact.y = T.MathUtils.clamp(origin.y, 0, 5.8)
+      const damage = blastDamage(origin.distanceTo(impact), collapseHits / 2, radius)
+      const hits = Math.min(damage, collapseHits - bay.hits)
+      for (let i = 0; i < hits; i++) strike(bay, impact)
+    }
+  }
+
   function update(dt) {
     for (let i = falling.length-1; i >= 0; i--) {
       const c = falling[i]
@@ -294,5 +309,5 @@ export function createWalls(scene, level) {
     normals.needsUpdate = true
     rebuild()
   }
-  return { trace, strike, update, reset }
+  return { trace, strike, blast, update, reset }
 }

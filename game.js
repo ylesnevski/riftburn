@@ -1101,6 +1101,7 @@ function vaseBlast(origin) {
     const point = enemy.position.clone().addScaledVector(outward, -0.4)
     hitEnemy(enemy, amount, point, outward)
   }
+  walls.blast(origin, enemyBlastRadius)
   enemyEffects.vaseBurst(origin, enemyBlastRadius)
   blastNotice = hits === 1 ? 'BLAST • 1 ENEMY HIT' : 'BLAST • ' + hits + ' ENEMIES HIT'
   blastUntil = performance.now() + 1800

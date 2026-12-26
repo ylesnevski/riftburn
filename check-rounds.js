@@ -484,6 +484,20 @@ async function exerciseRounds() {
   await settle(12)
   check(!fragments().length && physics.vases.length === 6, 'restart during shatter')
 
+  const eastPanel = z => walls.trace(new V(8, .5, z), new V(1,0,0), 10).bay
+  const closest = eastPanel(2), farther = eastPanel(10), distant = eastPanel(-10)
+  const sideVase = physics.vases[4]
+  for (let i=0; i<4; i++) shoot(sideVase)
+  check(closest.hits === 4 && farther.hits === 3 && !distant.hits,
+    'vase damages multiple panels with distance falloff and a cutoff')
+  check(closest.cells.some(c => c.damage === 1), 'vase dislodges stone')
+  const weakened = eastPanel(-6)
+  check(weakened.hits > 5, 'blast adds to existing damage')
+  vaseBlast(new V(10.9,.5,-6))
+  check(weakened.hits === 10 && !walls.trace(new V(8,.5,-6), new V(1,0,0), 10), 'nearby blast finishes the weakened panel')
+  start()
+  check(!closest.hits && weakened.hits === 5, 'restart clears vase damage')
+
   // Simulate headset and right controller poses. Render
   // each cue offline to check the empty click and reload have audible output.
   vr = true
