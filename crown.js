@@ -1,3 +1,5 @@
+import { chambers, magazineSize, starCharge } from './marrow.js'
+
 // Living Crown. One logical coordinate system for the desktop and XR texture.
 // The fixed frame is painted once. The live layer updates only on change.
 export const healthGreen = '#24ff66'
@@ -232,13 +234,13 @@ export function createCrown(canvas) {
     }
     text('WAVE '+wave+'/3',448,131,36,173)
     text('KILLS '+kills,751,131,36,178)
-    for(let i=0;i<6;i++) {
-      const charge = clamp(ammo+(6-ammo)*reload-i)
+    for(let i=0;i<chambers;i++) {
+      const charge = starCharge(ammo, reload, i)
       const x = 895+i*24
       if (charge) glow(x,131,21,'#00cbdb77')
       gem(x,131,9,21,charge,true)
     }
-    text(ammo+'/6',1059,131,37,77,ammo?'#fff2dc':'#ff8555')
+    text(ammo+'/'+magazineSize,1062,131,34,84,ammo?'#fff2dc':'#ff8555')
     return true
   }
 }

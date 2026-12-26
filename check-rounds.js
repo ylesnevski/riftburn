@@ -55,6 +55,12 @@ async function exerciseRounds() {
   tick()
   check(camera.fov === 56 && viewScale < 1 && aim.position.z < -0.5, 'narrow mobile view and gun framing')
   const projection = camera.projectionMatrix.elements[5]
+  ammo = 9
+  reloadRequested = true
+  for (let i = 0; i < 11; i++) tick()
+  check(gun.position.y > 0.1 && gun.rotation.y > 1, 'mobile reload lifts and turns the pistol')
+  for (let i = 0; i < 12; i++) tick()
+  check(ammo === 12 && !gun.rotation.y && !gun.position.y, 'mobile top-up returns to aim')
   pauseGame()
   $('mobileFov').value = '65'
   $('mobileFov').dispatchEvent(new Event('input'))
@@ -76,35 +82,40 @@ async function exerciseRounds() {
   button('mousedown', 2)
   tick()
   button('mouseup', 2)
-  check(height > 0 && mouse && ammo === 5, 'jump while firing')
+  check(height > 0 && mouse && ammo === 11, 'jump while firing')
   check(active('Marrowfang') && pulseRing.visible, 'crystal and muzzle pulse')
   const wake = bolts[0].getObjectByName('Twin filaments')
   check(wake.scale.z > 0 && wake.scale.z < 1, 'trail grows from muzzle')
   const weapon = (name) => gun.getObjectByName(name)
-  // Sample the cyan core of each crystal on the shared desktop / XR canvas.
-  function chargedCrystals() {
+  // Sample both halves of each crystal on the crown.
+  function displayedRounds() {
     const ctx = display.getContext('2d')
     const scale = display.width / 1200
-    return Array.from({ length: 6 }, (_, i) =>
-      ctx.getImageData((895 + i * 24) * scale, 131 * scale, 1, 1).data[2]
+    return Array.from({ length: 12 }, (_, i) =>
+      ctx.getImageData((895 + Math.floor(i / 2) * 24) * scale, (i % 2 ? 139 : 123) * scale, 1, 1).data[2]
     ).filter(blue => blue > 150).length
   }
-  check(chargedCrystals() === 5, 'crown spends one crystal')
+  check(displayedRounds() === 11, 'crown spends half a crystal')
   const lit = (prefix) => Array.from({length: 6}, (_, i) =>
     weapon(prefix + i).material.emissiveIntensity > 0.5).filter(Boolean).length
-  check(lit('Cell') === 5 && lit('Pip') === 5, 'one chamber spent')
+  check(lit('Cell') === 6 && lit('Pip') === 6 &&
+    weapon('Cell5').material.emissiveIntensity < weapon('Cell4').material.emissiveIntensity, 'one star dimmed')
   check(!button('contextmenu', 2), 'suppress context menu')
   button('mouseup', 0)
   tick()
   check(weapon('UpperJaw').rotation.x > 0 && weapon('LowerJaw').rotation.x < 0, 'jaws open')
-  check(weapon('Rotor').rotation.x > 0, 'drum advances on shot')
+  check(!weapon('Rotor').rotation.x, 'first shot keeps the same chamber')
+  mouse = true
+  for (let i = 0; i < 3; i++) tick()
+  check(ammo === 10 && lit('Cell') === 5 && lit('Pip') === 5 && weapon('Rotor').rotation.x > 0,
+    'second shot empties a star and advances the drum')
 
   // Looking down on desktop must never refill the magazine.
   start()
   mouse = true
-  for (let i = 0; i < 21; i++) tick()
-  check(ammo === 0 && label.includes('AMMO 0/6'), 'six rounds')
-  check(chargedCrystals() === 0, 'crown empty')
+  for (let i = 0; i < 45; i++) tick()
+  check(ammo === 0 && label.includes('AMMO 0/12'), 'twelve rounds')
+  check(displayedRounds() === 0, 'crown empty')
   for (let i = 0; i < 25; i++) tick()
   check(!bolts.length && !dryClickPending && label.includes('PRESS R'), 'empty chamber')
   check(!lit('Cell') && !lit('Pip') && weapon('Heart').material.emissiveIntensity < 0.1,
@@ -116,14 +127,20 @@ async function exerciseRounds() {
   tapReload()
   tick()
   check(label.includes('RELOADING'), 'reload cue')
-  for (let i = 0; i < 5; i++) tick()
+  for (let i = 0; i < 10; i++) tick()
   check(lit('Pip') === 3 && lit('Cell') === 3 && ammo === 0, 'progressive recharge')
-  for (let i = 0; i < 6; i++) tick()
-  check(ammo === 6 && !bolts.length && label.includes('AMMO 6/6'), 'refill without misfire')
-  check(lit('Cell') === 6 && lit('Pip') === 6, 'all chambers relit')
-  check(chargedCrystals() === 6, 'crown refilled')
+  const drum = weapon('Rotor')
+  const drumAngle = drum.rotation.x
+  check(gun.position.y > 0.1 && gun.rotation.y > 1 && drum.position.x < 0, 'expose the cylinder')
   tick()
-  check(ammo === 5 && bolts.length === 1, 'resume firing after desktop reload')
+  check(drum.rotation.x !== drumAngle, 'spin while recharging')
+  for (let i = 0; i < 11; i++) tick()
+  check(!gun.position.y && !gun.rotation.y && !drum.position.x, 'return to firing pose')
+  check(ammo === 12 && !bolts.length && label.includes('AMMO 12/12'), 'refill without misfire')
+  check(lit('Cell') === 6 && lit('Pip') === 6, 'all chambers relit')
+  check(displayedRounds() === 12, 'crown refilled')
+  tick()
+  check(ammo === 11 && bolts.length === 1, 'resume firing after desktop reload')
   mouse = false
 
   // Exercise a run without waiting for real-time countdowns.
@@ -192,10 +209,10 @@ async function exerciseRounds() {
   clear()
   tick()
   const deadline = waveAt
-  check(ammo === 1, 'magazine persists between waves')
+  check(ammo === 7, 'magazine persists between waves')
   tapReload()
-  for (let i = 0; i < 12; i++) tick()
-  check(ammo === 6, 'partial reload')
+  for (let i = 0; i < 23; i++) tick()
+  check(ammo === 12, 'partial reload')
   mouse = true
   for (let i = 0; i < 5; i++) tick()
   mouse = false
@@ -237,7 +254,7 @@ async function exerciseRounds() {
   keys.add('KeyW')
   for (let i=0; i<8 && !arenaIndex; i++) tick()
   keys.clear()
-  check(arenaIndex === 1 && hp === 100 && ammo === 6 && !kills && rig.position.z === 7, 'gate crossing')
+  check(arenaIndex === 1 && hp === 100 && ammo === 12 && !kills && rig.position.z === 7, 'gate crossing')
   check(label.includes('FROSTSPIRE') && k.x === -7, 'second arena')
   begin(1)
   hp = 0
@@ -456,7 +473,7 @@ async function exerciseRounds() {
   source.gamepad.axes[2] = -1
   leftPad.gamepad.buttons[0].value = 1
   stepVR()
-  check(ammo === 5 && aim.position.equals(leftPose.position), 'left trigger and pose control the gun')
+  check(ammo === 11 && aim.position.equals(leftPose.position), 'left trigger and pose control the gun')
   check(rig.rotation.y > yawAfterSnap && rig.rotation.y < yawAfterSnap + 0.1, 'right stick turns smoothly')
   settings.select('hands', 1)
   leftPad.gamepad.buttons[0].value = 0
@@ -493,7 +510,7 @@ async function exerciseRounds() {
     await new Promise((resolve) => setTimeout(resolve, 9))
   }
   check(vase.position.z < home.z - 0.15, 'pistol contact pushed vase')
-  check(ammo === 6 && !bolts.length, 'pushing needs no ammunition')
+  check(ammo === 12 && !bolts.length, 'pushing needs no ammunition')
   for (let i = 0; i < 3; i++) shoot(vase)
   check(vase.parent === scene, 'pistol contact must not count as a projectile hit')
   start()
@@ -673,7 +690,7 @@ async function exerciseRounds() {
     audio = new OfflineAudioContext(1, 24000, 48000)
     if (cue === 'reload') gunPose.orientation.setFromAxisAngle(new V(1, 0, 0), 1.1)
     for (let i = 0; i < 13; i++) update(0.04, 1, frame)
-    check(ammo === (cue === 'empty' ? 0 : 6), 'right-controller reload')
+    check(ammo === (cue === 'empty' ? 0 : 12), 'right-controller reload')
     check(weaponTaps.length === (cue === 'empty' ? 0 : 1), 'only completed reload vibrates')
     const clip = await audio.startRendering()
     check(

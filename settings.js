@@ -27,7 +27,6 @@ export function createSettings() {
 
   const dialog = document.getElementById('settings')
   const choices = document.getElementById('choices')
-  const options = document.getElementById('options')
   let group
   for (const [key, title, values, names] of rows) {
     if (key === 'fps' || key === 'hands') {
@@ -52,8 +51,10 @@ export function createSettings() {
     group.append(row)
   }
   // FOV belongs to the flat-screen cameras only. WebXR supplies its own projection.
-  const gameplay = choices.firstElementChild
-  gameplay.insertAdjacentHTML('beforeend', '<h3>Vertical field of view</h3>')
+  const vrControls = choices.lastElementChild
+  const camera = document.createElement('div')
+  camera.innerHTML = '<h3>Vertical field of view</h3>'
+  choices.append(camera)
   for (const [key, name, min, max] of fieldsOfView) {
     const row = document.createElement('label')
     row.className = 'fov'
@@ -66,7 +67,18 @@ export function createSettings() {
       row.querySelector('output').value = prefs[key] + '°'
       save()
     }
-    gameplay.append(row)
+    camera.append(row)
+  }
+  function open(platform) {
+    const vr = platform === 'vr'
+    dialog.dataset.platform = platform
+    vrControls.hidden = !vr
+    document.getElementById('mapping').hidden = !vr
+    camera.hidden = vr
+    for (const [key] of fieldsOfView) {
+      document.getElementById(key).parentElement.hidden = key !== platform + 'Fov'
+    }
+    dialog.showModal()
   }
   function describe() {
     const mapping = prefs.hands === 2 ? 'Left stick moves. Right stick turns.'
@@ -87,9 +99,7 @@ export function createSettings() {
     try { localStorage.setItem(storageKey, JSON.stringify(prefs)) } catch { /* Use session values. */ }
   }
   describe()
-  options.disabled = false
-  options.onclick = () => dialog.showModal()
-  return { prefs, select, dialog }
+  return { prefs, select, dialog, open }
 }
 
 function display(rig, w, h, width) {

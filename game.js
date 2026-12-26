@@ -8,7 +8,7 @@ import { createTouchControls } from './touch.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
 import { createPhysics } from './physics.js'
 import { createEnemyEffects } from './enemy-effects.js'
-import { createMarrow } from './marrow.js'
+import { createMarrow, magazineSize, refillProgress } from './marrow.js'
 import { createPistolHud } from './pistol-hud.js'
 import { createVrFeedback } from './vr-feedback.js'
 import { arenas, createArenas } from './arenas.js'
@@ -334,7 +334,7 @@ function ui(message, mode = 'info', countdown = 0) {
   }
   if (vr && mode === 'playing') return
   const changed = paintCrown({
-    message, mode, hp, wave, kills, ammo, reload: reloadTime / reloadSeconds,
+    message, mode, hp, wave, kills, ammo, reload: refillProgress(reloadTime / reloadSeconds(), vr),
     heal: healTime, damage, countdown, vr
   })
   if (changed && vr) texture.needsUpdate = true
@@ -386,12 +386,14 @@ function emptyClick() {
   mechanism(780, 140, 0.06, 0.035)
 }
 
-const magazineSize = 6
-const animateMarrow = createMarrow(gun, magazineSize)
+const animateMarrow = createMarrow(gun)
 const pistolHud = createPistolHud(gun, rig)
 halo(gun.getObjectByName('Spark'), 0, 0, 0, 0.11, 0x00eaff)
 const shotInterval = 0.145
-const reloadSeconds = 0.45
+function reloadSeconds() {
+  return vr ? 0.45 : 0.9
+}
+
 const reloadAngle = Math.sin(T.MathUtils.degToRad(50))
 let ammo = magazineSize
 let reloadTime = 0
@@ -651,7 +653,7 @@ function resumeGame() {
 }
 
 $('resume').onclick = resumeGame
-$('pauseOptions').onclick = () => settings.dialog.showModal()
+$('pauseOptions').onclick = () => settings.open(mobile ? 'mobile' : 'desktop')
 $('quit').onclick = menu
 pauseDialog.oncancel = (e) => {
   e.preventDefault()
@@ -765,19 +767,27 @@ window.onmousemove = (e) => {
 
 // Quest session setup
 const supported = await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false)
+// A desktop browser can support WebXR too. Only default to VR settings
+// before entering a session when running in a headset browser.
+const headsetBrowser = supported && /OculusBrowser|Quest|PicoBrowser|Wolvic/i.test(navigator.userAgent)
+$('options').disabled = false
+$('options').onclick = event => {
+  const touchPlay = coarse.matches || event.pointerType === 'touch'
+  settings.open(headsetBrowser ? 'vr' : touchPlay ? 'mobile' : 'desktop')
+}
 $('vr').disabled = !supported
 $('vr').textContent = supported ? 'ENTER VR' : 'VR UNAVAILABLE'
-if (!supported) {
-  $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
+if (!headsetBrowser && !coarse.matches) {
+  if (!supported) $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
     'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   M  Pause   /   Esc  Menu'
 }
-if (coarse.matches && !supported) {
+if (coarse.matches && !headsetBrowser) {
   $('layout').textContent = 'MOBILE'
   $('controls').textContent = 'Drag left half to move  /  Swipe right half to aim  /  Tap to fire'
   $('status').textContent = ''
-  $('vr').hidden = true
+  $('vr').hidden = !supported
 }
 $('vr').onclick = async () => {
   try {
@@ -921,7 +931,7 @@ function updateMagazine(dt, trigger, pressed, haptic) {
       mechanism(180, 1300, 0.34, 0.055)
     }
     reloadTime += dt
-    if (reloadTime >= reloadSeconds) {
+    if (reloadTime >= reloadSeconds()) {
       reloadHintTime = 0
       ammo = magazineSize
       reloadTime = 0
@@ -1276,7 +1286,7 @@ function update(dt, t, frame) {
   cool -= dt
   damage = Math.max(0, damage - dt)
   const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic)
-  animateMarrow(dt, t, ammo, reloadTime / reloadSeconds, Math.max(0, cool / shotInterval), vr)
+  animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
     const distance = flash.position.distanceTo(head)
