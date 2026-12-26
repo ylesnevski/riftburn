@@ -996,12 +996,12 @@ function advanceBolts(dt) {
       shot.position.addScaledVector(shot.userData.velocity, distance / boltSpeed)
       scene.remove(shot)
       shots.splice(shots.indexOf(shot), 1)
-      enemyEffects.fireballBurst(shot.position)
+      const owner = enemies.includes(shot.owner) ? shot.owner : null
+      enemyEffects.fireballBurst(shot.position, owner)
       sound(155, 0.45, 0.1)
       sound(920, 0.16, 0.04)
       // Other shots can outlive their shooter. Never score a second kill.
-      const owner = shot.owner
-      if (enemies.includes(owner)) {
+      if (owner) {
         const incoming = new V().subVectors(owner.position, shot.position).normalize()
         hitEnemy(owner, owner.userData.hp, owner.position.clone(), incoming)
       }

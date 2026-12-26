@@ -134,9 +134,90 @@ export function createEnemyEffects(scene, halo) {
     }
   }
 
-  function fireballBurst(point) {
+  // One draw for the white cores and their blue halos, including overlapping
+  // interceptions. Keep the starting point fixed as the dying shell recoils.
+  const segments = 20
+  const arcs = Array.from({ length: 8 }, () => ({
+    start: new T.Vector3(),
+    jitter: Array.from({ length: segments + 1 }, () => new T.Vector3()),
+    owner: null,
+  }))
+  const lightning = new T.InstancedMesh(
+    new T.CylinderGeometry(1, 1, 1, 6, 1, true),
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+    arcs.length * segments * 2
+  )
+  lightning.name = 'Arc lightning'
+  lightning.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  lightning.frustumCulled = false
+  lightning.visible = false
+  scene.add(lightning)
+  const previous = new T.Vector3(), next = new T.Vector3(), bend = new T.Vector3()
+  const arcColor = new T.Color()
+  let nextArc = 0
+
+  function fireballBurst(point, owner) {
     bursts.play('Rupture', point)
     burst(point, null, 36)
+    if (!owner) return
+    const arc = arcs[nextArc++ % arcs.length]
+    arc.start.copy(point)
+    arc.owner = owner
+    arc.steps = Math.min(segments, Math.max(5, Math.ceil(point.distanceTo(owner.position) * 2)))
+    arc.age = 0
+    arc.phase = -1
+  }
+
+  function updateLightning(dt, head) {
+    let count = 0
+    for (const arc of arcs) {
+      if (!arc.owner) continue
+      const age = (arc.age += dt)
+      if (age >= 0.36) {
+        arc.owner = null
+        continue
+      }
+      const end = arc.owner.position
+      const length = arc.start.distanceTo(end)
+      const n = arc.steps
+      // Bow out so even a shot straight toward the camera reveals its source.
+      bend.subVectors(end, arc.start).cross(up).normalize()
+      const phase = Math.floor(age * 18)
+      if (phase !== arc.phase) {
+        arc.phase = phase
+        for (let i = 1; i < n; i++) arc.jitter[i].randomDirection()
+      }
+      const fade = 1 - T.MathUtils.smoothstep(age, 0.16, 0.36)
+      previous.copy(arc.start)
+      for (let i = 1; i <= n; i++) {
+        const t = i / n
+        next.lerpVectors(arc.start, end, t)
+        if (i < n) {
+          next.addScaledVector(bend, Math.sin(Math.PI * t) * Math.min(0.75, length * 0.12))
+          next.addScaledVector(arc.jitter[i], Math.min(0.29, length * 0.055))
+        }
+        stamp.position.lerpVectors(previous, next, 0.5)
+        const distance = head.distanceTo(stamp.position)
+        const strength = fade * T.MathUtils.smoothstep(distance, 0.6, 1.3)
+        const span = axis.subVectors(next, previous).length()
+        stamp.quaternion.setFromUnitVectors(up, axis.normalize())
+        const width = Math.max(0.012, distance * 0.0026)
+        for (let layer = 0; layer < 2; layer++) {
+          const radius = width * (layer ? 3 : 1)
+          stamp.scale.set(radius, span + radius, radius)
+          stamp.updateMatrix()
+          lightning.setMatrixAt(count, stamp.matrix)
+          lightning.setColorAt(count++, arcColor.setHex(layer ? 0x126bff : 0xcaffff).multiplyScalar(strength))
+        }
+        previous.copy(next)
+      }
+    }
+    lightning.visible = count > 0
+    lightning.count = count
+    if (count) {
+      lightning.instanceMatrix.needsUpdate = true
+      lightning.instanceColor.needsUpdate = true
+    }
   }
 
   function hit(enemy, point, incoming) {
@@ -236,6 +317,7 @@ export function createEnemyEffects(scene, halo) {
       }
     }
 
+    updateLightning(dt, head)
     bursts.update(dt, head, bolts, shots, vr)
     let count = 0
     for (const drop of particles) {
@@ -266,6 +348,8 @@ export function createEnemyEffects(scene, halo) {
   }
 
   function reset() {
+    for (const arc of arcs) arc.owner = null
+    lightning.visible = false
     bursts.reset()
     for (const { ring, glow } of waves) ring.visible = glow.visible = false
     while (dying.length) removeShell(dying.length - 1)

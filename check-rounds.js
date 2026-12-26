@@ -768,16 +768,35 @@ async function exerciseRounds() {
       o.position.distanceTo(shot.position) < 0.01), 'explosion at interception without player damage')
   }
   interceptShot(bloomShot, 1)
+  const lightning = scene.getObjectByName('Arc lightning')
+  enemyEffects.update(.04, head, bolts, shots)
+  check(lightning.visible && lightning.count > 0, 'interception creates lightning')
+  function arcEnd(index, y) {
+    const matrix = new T.Matrix4()
+    lightning.getMatrixAt(index, matrix)
+    return new V(0, y, 0).applyMatrix4(matrix)
+  }
+  check(arcEnd(0, -.5).distanceTo(bloomShot.position) < .1, 'lightning starts at explosion')
+  check(arcEnd(lightning.count - 2, .5).distanceTo(bloomShot.owner.position) < .1,
+    'lightning follows recoiling shooter')
+  for (let i = 0; i < 9; i++) enemyEffects.update(.04, head, bolts, shots)
+  check(!lightning.visible, 'lightning fades before the shell disappears')
   check(cinder.owner.userData.hp === 4 && shots.includes(cinder), 'other shooter unaffected')
   interceptShot(cinder, 2)
+  enemyEffects.update(.04, head, bolts, shots)
+  const cinderSegments = lightning.count
+  check(cinderSegments > 0, 'Imp interception creates lightning')
   const stray = orb.clone()
   stray.owner = cinder.owner
   stray.userData.velocity = new V()
   shots.push(stray)
   scene.add(stray)
   interceptShot(stray, 2)
+  enemyEffects.update(.04, head, bolts, shots)
+  check(lightning.count === cinderSegments, 'no extra lightning for an already dead shooter')
   check(enemies.length === 3, 'a dead shooter cannot cost another monster its life')
   start()
+  check(!lightning.visible, 'reset clears lightning')
   check(spill.every(o => o.intensity === 0) && !shots.length, 'reset removes projectile light')
   window.roundsPassed = true
 }
