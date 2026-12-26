@@ -134,6 +134,11 @@ export function createEnemyEffects(scene, halo) {
     }
   }
 
+  function fireballBurst(point) {
+    bursts.play('Rupture', point)
+    burst(point, null, 36)
+  }
+
   function hit(enemy, point, incoming) {
     const d = enemy.userData
     const side = point.x - enemy.position.x
@@ -268,5 +273,5 @@ export function createEnemyEffects(scene, halo) {
     drops.visible = false
   }
 
-  return { impact, cinders, hit, flinch, vaseBurst, update, reset }
+  return { impact, cinders, hit, flinch, vaseBurst, fireballBurst, update, reset }
 }

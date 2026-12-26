@@ -861,6 +861,30 @@ function wallHit(origin, dir) {
   return hit?.distance ?? 36
 }
 
+const boltSpeed = 24
+const relative = new V(), offset = new V()
+// Sweep against the solid core and claws, ignoring the transparent glow.
+// For a moving bolt, subtract the fireball's motion per meter of bolt travel.
+function fireballHit(origin, dir, range, moving = false) {
+  let nearest
+  for (const shot of shots) {
+    relative.copy(dir)
+    if (moving) relative.addScaledVector(shot.userData.velocity, -1 / boltSpeed)
+    offset.subVectors(shot.position, origin)
+    const radius = shot.name === 'Blood Bloom' ? 0.32 : 0.27
+    const a = relative.lengthSq()
+    const b = offset.dot(relative)
+    const c = offset.lengthSq() - radius * radius
+    const discriminant = b * b - a * c
+    if (discriminant < 0 || (b < 0 && c > 0)) continue
+    const distance = Math.max(0, (b - Math.sqrt(discriminant)) / a)
+    if (distance > range) continue
+    range = distance
+    nearest = { shot, distance }
+  }
+  return nearest
+}
+
 // The dot marks the first surface along the aim ray. A moving target may
 // leave the line of fire before the projectile reaches it.
 function sight() {
@@ -870,7 +894,8 @@ function sight() {
   const origin = vr ? barrel : head
   wallDistance = wallHit(origin, direction)
   const hit = movingHit(origin, direction, wallDistance)
-  const range = hit?.distance ?? wallDistance
+  const limit = hit?.distance ?? wallDistance
+  const range = fireballHit(origin, direction, limit)?.distance ?? limit
   target.copy(origin).addScaledVector(direction, range)
   // Desktop shots converge from the screen gun to the center of the view.
   if (!vr) direction.subVectors(target, barrel).normalize()
@@ -956,8 +981,9 @@ function updateMagazine(dt, trigger, pressed, haptic) {
 function advanceBolts(dt) {
   for (let i = bolts.length - 1; i >= 0; i--) {
     const bolt = bolts[i]
-    const step = Math.min(bolt.remaining, dt * 24)
+    const step = Math.min(bolt.remaining, dt * boltSpeed)
     const hit = movingHit(bolt.position, bolt.travel, step)
+    const intercept = fireballHit(bolt.position, bolt.travel, hit?.distance ?? step, true)
     bolt.position.addScaledVector(bolt.travel, step)
     bolt.remaining -= step
     bolt.distanceFlown += step
@@ -965,7 +991,21 @@ function advanceBolts(dt) {
     bolt.scale.setScalar(
       vr ? T.MathUtils.smoothstep(head.distanceTo(bolt.position), 0.95, 1.8) : 1
     )
-    if (hit) {
+    if (intercept) {
+      const { shot, distance } = intercept
+      shot.position.addScaledVector(shot.userData.velocity, distance / boltSpeed)
+      scene.remove(shot)
+      shots.splice(shots.indexOf(shot), 1)
+      enemyEffects.fireballBurst(shot.position)
+      sound(155, 0.45, 0.1)
+      sound(920, 0.16, 0.04)
+      // Other shots can outlive their shooter. Never score a second kill.
+      const owner = shot.owner
+      if (enemies.includes(owner)) {
+        const incoming = new V().subVectors(owner.position, shot.position).normalize()
+        hitEnemy(owner, owner.userData.hp, owner.position.clone(), incoming)
+      }
+    } else if (hit) {
       let obj = hit.object
       while (obj.parent !== scene) obj = obj.parent
       if (!physics.strike(obj, hit.point, bolt.travel)) {
@@ -977,7 +1017,7 @@ function advanceBolts(dt) {
     } else if (bolt.remaining <= 0 && bolt.normal.lengthSq()) {
       enemyEffects.impact(bolt.position, bolt.normal)
     }
-    if (hit || bolt.remaining <= 0) {
+    if (intercept || hit || bolt.remaining <= 0) {
       scene.remove(bolt)
       bolts.splice(i, 1)
       boltPool.push(bolt)
@@ -1063,6 +1103,7 @@ function combat(dt, t) {
     e.shadowDisk.position.set(e.position.x, 0.023, e.position.z)
     if ((d.timer -= dt) <= 0) {
       const shot = (d.heavy ? eye : orb).clone()
+      shot.owner = e
       shot.position.copy(e.position)
       shot.userData.velocity = head
         .clone()

@@ -751,6 +751,32 @@ async function exerciseRounds() {
   enemyEffects.update(.04, head, bolts, shots)
   const spill = scene.children.filter(o => o.isPointLight && o !== flash && o !== furnace)
   check(spill.some(o => o.intensity > 0), 'light follows enemy fire')
+  const cinder = shots.find(s => s.name === 'Cinder')
+  check(bloomShot.owner === enemies[0] && cinder.owner === enemies[1], 'each shot tracks its shooter')
+  function interceptShot(shot, count) {
+    shot.position.copy(head).z -= 2.6
+    shot.userData.velocity.set(0, 0, 3)
+    check(!fireballHit(head, back, 2, true), 'a nearer obstacle blocks interception')
+    mouse = true
+    tick()
+    mouse = false
+    for (let i = 0; i < 4; i++) tick()
+    check(!shot.parent && !shots.includes(shot) && !bolts.length, 'both projectiles consumed')
+    check(!enemies.includes(shot.owner) && !shot.owner.userData.hp && kills === count,
+      'interception kills its shooter exactly once')
+    check(hp === 100 && scene.children.some(o => o.name === 'Rupture' && o.visible &&
+      o.position.distanceTo(shot.position) < 0.01), 'explosion at interception without player damage')
+  }
+  interceptShot(bloomShot, 1)
+  check(cinder.owner.userData.hp === 4 && shots.includes(cinder), 'other shooter unaffected')
+  interceptShot(cinder, 2)
+  const stray = orb.clone()
+  stray.owner = cinder.owner
+  stray.userData.velocity = new V()
+  shots.push(stray)
+  scene.add(stray)
+  interceptShot(stray, 2)
+  check(enemies.length === 3, 'a dead shooter cannot cost another monster its life')
   start()
   check(spill.every(o => o.intensity === 0) && !shots.length, 'reset removes projectile light')
   window.roundsPassed = true
