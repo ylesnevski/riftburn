@@ -51,19 +51,28 @@ async function exerciseRounds() {
   }
   start()
   const perimeter = scene.getObjectByName('Fractured basalt').geometry
-  const panels = new Set()
-  for (const dir of [new V(1,0,0), new V(-1,0,0), back, new V(0,0,1)]) {
-    for (let lane=-10; lane<=10; lane+=4) {
-      const origin = new V(dir.z*lane,2.4,-dir.x*lane)
-      panels.add(walls.trace(origin,dir,36).bay)
+  function startingPanels() {
+    const panels = new Set()
+    for (const dir of [new V(1,0,0), new V(-1,0,0), back, new V(0,0,1)]) {
+      for (let lane=-10; lane<=10; lane+=4) {
+        const origin = new V(dir.z*lane,2.4,-dir.x*lane)
+        const hit = walls.trace(origin,dir,36)
+        if (hit) panels.add(hit.bay)
+      }
     }
+    const damaged = [...panels].filter(b => b.hits)
+    check(panels.size === 23 && damaged.length === 1 && damaged[0].hits === 5 &&
+      damaged[0].cells.filter(c => c.damage === 1).length === 35 && active('Caldera'),
+      'one open and one half-broken window at spawn')
+    return panels
   }
-  check(panels.size === 24 && perimeter.drawRange.count === 144, '24 intact basalt panels')
+  const panels = startingPanels()
+  const initialFaces = perimeter.drawRange.count
   rig.position.set(2,0,8)
   camera.rotation.set(.16,Math.PI,0,'YXZ')
   tick()
   const panelTarget = wallBay
-  check(panelTarget && !active('Caldera'), 'aim at intact rear panel')
+  check(panelTarget && !panelTarget.hits, 'aim at intact rear panel')
   function wallTicks(n) {
     for (let i=0; i<n; i++) {
       tick()
@@ -75,7 +84,7 @@ async function exerciseRounds() {
   check(!panelTarget.hits, 'wall damage waits for impact')
   wallTicks(3)
   check(panelTarget.hits === 1 && panelTarget.cells.some(c => c.damage > 0) &&
-    perimeter.drawRange.count > 144 && active('Caldera'), 'first hit cracks the dark stone')
+    perimeter.drawRange.count > initialFaces, 'first hit cracks the dark stone')
   fire()
   wallTicks(4)
   const loose = panelTarget.cells.find(c => c.damage === 1)
@@ -87,14 +96,38 @@ async function exerciseRounds() {
     wallTicks(4)
   }
   wallTicks(42)
-  check(!wallBay && wallDistance > 30 && perimeter.drawRange.count === 138 &&
-    [...panels].filter(b => b.hits).length === 1, 'breach clears only the targeted panel')
+  check(!wallBay && wallDistance > 30 && perimeter.drawRange.count === initialFaces - 6 &&
+    [...panels].filter(b => b.hits).length === 2, 'breach clears only the targeted panel')
   check(blocked(new V(2,0,12),.28), 'breach retains arena boundary')
   const rubble = scene.getObjectByName('Basalt rubble')
-  check(rubble.count > 0, 'fallen wall leaves rubble')
+  check(rubble.count > 48, 'fallen wall leaves rubble')
+  function enemyWallShot(model, x, side = false) {
+    const shot = model.clone()
+    if (side) shot.position.set(10.8,2.4,-6)
+    else shot.position.set(x,2.4,10.8)
+    shot.userData.velocity = side ? new V(3,0,0) : new V(0,0,3)
+    scene.add(shot)
+    shots.push(shot)
+    wallTicks(11)
+    check(!shot.parent && !shots.includes(shot), 'enemy shot removed at perimeter')
+  }
+  enemyWallShot(orb, 2)
+  check(panelTarget.hits === 10 && hp === 100, 'enemy shot exits through open window')
+  const targetBay = walls.trace(new V(-2,2.4,8),new V(0,0,1),10).bay
+  enemyWallShot(orb, -2)
+  check(targetBay.hits === 1, 'Cinder cracks a panel')
+  enemyWallShot(eye, -2)
+  check(targetBay.hits === 2 && targetBay.cells.some(c => c.damage === 1), 'Blood Bloom breaks stone')
+  enemyWallShot(orb, -4)
+  check(targetBay.hits === 2, 'stone arch shields the panel')
+  const halfBay = [...panels].find(b => b.hits === 5)
+  for (let i=0; i<4; i++) enemyWallShot(orb, 0, true)
+  check(halfBay.hits === 9 && halfBay.cells.some(c => c.damage < 1), 'half-open window survives four hits')
+  enemyWallShot(eye, 0, true)
+  check(halfBay.hits === 10 && halfBay.cells.every(c => c.damage === 1), 'fifth fireball clears the window')
   start(undefined,undefined,1)
-  check(!panelTarget.hits && !rubble.count && !active('Caldera') && perimeter.drawRange.count === 144,
-    'level change restores all walls')
+  check(!panelTarget.hits && !targetBay.hits && rubble.count === 48, 'level change restores shot panels')
+  startingPanels()
   mobile = true
   start()
   applyScreenView()

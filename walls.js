@@ -205,7 +205,9 @@ export function createWalls(scene, level) {
     intact.sort((a,b) => a.pivot.distanceToSquared(impact) - b.pivot.distanceToSquared(impact))
     // When firing into an existing gap, sparks come from the breaking rim.
     if (intact[0].pivot.distanceToSquared(impact) > .25) impact.copy(intact[0].pivot)
-    let count = bay.hits === 1 ? 0 : 2 + bay.hits
+    // Reserve stone for every remaining hit, including on the half-open bay.
+    const share = Math.ceil(intact.length / (collapseHits - bay.hits + 1))
+    let count = bay.hits === 1 ? 0 : Math.min(2 + bay.hits, share)
     if (bay.hits === collapseHits) count = intact.length
     for (let i = 0; i < Math.min(intact.length, count + 9); i++) {
       const c = intact[i]
@@ -249,8 +251,8 @@ export function createWalls(scene, level) {
     }
   }
 
-  function reset() {
-    if (!bays.some(bay => bay.hits)) return
+  function reset(arena) {
+    if (arena == null && !bays.some(bay => bay.hits)) return
     rubble.count = 0
     falling.length = 0
     for (const bay of bays) {
@@ -260,9 +262,34 @@ export function createWalls(scene, level) {
       for (const c of bay.cells) c.damage = 0
     }
     pos.array.set(rest)
+    normals.array.set(restNormals)
+    // Start with settled debris, without replaying impacts or falling pieces.
+    if (arena != null) {
+      for (const bay of bays) {
+        // Frostspire's offset pillars hide the Ossuary's side windows.
+        const selected = arena === 1
+          ? bay.normal.z === 1 && (bay.center.x === -6 || bay.center.x === 10)
+          : bay.center.z === -6 && bay.normal.x !== 0
+        if (!selected) continue
+        bay.cleared = bay.center.x < 0
+        bay.hits = bay.cleared ? collapseHits : collapseHits / 2
+        bay.rubble = 0
+        const cells = [...bay.cells].sort((a,b) => b.y - a.y)
+        const removed = bay.cleared ? cells.length : cells.length / 2
+        for (const cell of cells.slice(0, removed)) {
+          cell.damage = 1
+          cell.bay = bay
+          if (!bay.cleared) {
+            shift.set(0,0,0)
+            move(cell, 0, 0)
+          }
+          settle(cell)
+        }
+      }
+    }
+    // Reset uploads the entire buffer, including any previously broken bays.
     pos.clearUpdateRanges()
     pos.needsUpdate = true
-    normals.array.set(restNormals)
     normals.clearUpdateRanges()
     normals.needsUpdate = true
     rebuild()

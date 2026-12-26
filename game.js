@@ -525,9 +525,9 @@ function placeAtSpawn(local, orientation) {
   rig.position.z -= offset.z
 }
 
-function selectArena(index) {
-  walls.reset()
-  showBasin(false, index)
+function selectArena(index, playing = true) {
+  walls.reset(playing ? index : null)
+  showBasin(playing, index)
   gate.reset()
   arenaIndex = index
   switchArena(index)
@@ -616,7 +616,7 @@ function menu() {
   document.body.classList.remove('touch')
   if (gameFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {})
   gameFullscreen = false
-  selectArena(0)
+  selectArena(0, false)
   enemyEffects.reset()
   physics.disablePistol()
   physics.clearShards()
@@ -842,11 +842,12 @@ $('vr').onclick = async () => {
 
 // Horizontal movement and cover
 // Resolve X and Z separately so the player can slide along walls.
+function inCover(p, r) {
+  return arenas[arenaIndex].cover.some(([x, z]) => Math.abs(p.x - x) < 1.3 + r && Math.abs(p.z - z) < 1.3 + r)
+}
+
 function blocked(p, r) {
-  return (
-    Math.max(Math.abs(p.x), Math.abs(p.z)) > 11.2 - r ||
-    arenas[arenaIndex].cover.some(([x, z]) => Math.abs(p.x - x) < 1.3 + r && Math.abs(p.z - z) < 1.3 + r)
-  )
+  return Math.max(Math.abs(p.x), Math.abs(p.z)) > 11.2 - r || inCover(p, r)
 }
 
 function slide(p, delta, r) {
@@ -877,19 +878,26 @@ function movingHit(origin, dir, range, propsOnly = false) {
 
 const wallNormal = new V()
 let wallBay
-function wallHit(origin, dir) {
+function traceWall(origin, dir, range) {
   ray.set(origin, dir)
-  ray.far = 36
+  ray.far = range
   const hit = ray.intersectObject(level)[0]
-  const panel = walls.trace(origin, dir, hit?.distance ?? 36)
-  wallBay = panel?.bay
-  if (panel) {
-    wallNormal.copy(wallBay.normal)
-    return panel.distance
-  }
-  if (hit) wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
+  return walls.trace(origin, dir, hit?.distance ?? range) ?? hit
+}
+
+function wallHit(origin, dir) {
+  const hit = traceWall(origin, dir, 36)
+  wallBay = hit?.bay
+  if (wallBay) wallNormal.copy(wallBay.normal)
+  else if (hit) wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
   else wallNormal.set(0, 0, 0)
   return hit?.distance ?? 36
+}
+
+function wallImpact(bay, point, normal, hostile = false) {
+  if (bay && !walls.strike(bay, point)) return
+  enemyEffects.impact(point, normal, hostile)
+  if (bay) sound(130, .24, .065)
 }
 
 const boltSpeed = 24
@@ -1047,13 +1055,7 @@ function advanceBolts(dt) {
         sound(810, 0.16)
       }
     } else if (bolt.remaining <= 0 && bolt.normal.lengthSq()) {
-      if (!bolt.bay || walls.strike(bolt.bay, bolt.position)) {
-        enemyEffects.impact(bolt.position, bolt.normal)
-        if (bolt.bay) {
-          showBasin(true, arenaIndex)
-          sound(130, .24, .065)
-        }
-      }
+      wallImpact(bolt.bay, bolt.position, bolt.normal)
     }
     if (intercept || hit || bolt.remaining <= 0) {
       scene.remove(bolt)
@@ -1168,12 +1170,21 @@ function combat(dt, t) {
     animateShot(s, dt, s.age)
     if (vr) s.scale.setScalar(T.MathUtils.smoothstep(head.distanceTo(s.position), .52, 1.15))
     if (s.name === 'Cinder') enemyEffects.cinders(s, dt)
-    const impact = movingHit(
-      s.position,
-      velocity.clone().normalize(),
-      velocity.length() * dt,
-      true
-    )
+    const travel = velocity.clone().normalize()
+    const step = velocity.length() * dt
+    const impact = movingHit(s.position, travel, step, true)
+    // Let missed shots travel beyond the movement boundary to the actual
+    // arches. Only test the detailed perimeter when a shot is near it.
+    const edge = Math.max(Math.abs(s.position.x), Math.abs(s.position.z))
+    const wall = edge + step >= 10 && traceWall(s.position, travel, impact?.distance ?? step)
+    if (wall) {
+      s.position.addScaledVector(travel, wall.distance)
+      const normal = wall.bay?.normal ?? wall.face.normal.clone().transformDirection(wall.object.matrixWorld)
+      wallImpact(wall.bay, s.position, normal, true)
+      scene.remove(s)
+      shots.splice(i, 1)
+      continue
+    }
     if (impact) {
       let obj = impact.object
       while (obj.parent !== scene) obj = obj.parent
@@ -1186,8 +1197,9 @@ function combat(dt, t) {
     s.position.addScaledVector(s.userData.velocity, dt)
     const contact = s.position.distanceTo(head) < 0.49
     if (contact) hurt(7)
-    if (contact || blocked(s.position, 0.1) || s.position.y < 0 || s.position.y > 8) {
-      if (!contact) enemyEffects.impact(s.position, velocity.clone().normalize().negate(), true)
+    const escaped = Math.max(Math.abs(s.position.x), Math.abs(s.position.z)) > 12
+    if (contact || escaped || inCover(s.position, 0.1) || s.position.y < 0 || s.position.y > 8) {
+      if (!contact && !escaped) enemyEffects.impact(s.position, travel.negate(), true)
       scene.remove(s)
       shots.splice(i, 1)
     }
