@@ -67,16 +67,8 @@ export function createBreacher(model, scene, basin, halo) {
   return { pickup, place, nearby, animate }
 }
 
-export function createGrenade(halo) {
-  const shell = new T.Mesh(
-    new T.IcosahedronGeometry(0.12, 1),
-    new T.MeshStandardMaterial({ color: 0x322128, metalness: 0.55 })
-  )
-  const band = new T.Mesh(
-    new T.TorusGeometry(0.119, 0.017, 6, 16),
-    new T.MeshBasicMaterial({ color: 0x36ffff })
-  )
-  shell.add(band)
+export function createGrenade(models, halo) {
+  const shell = models.getObjectByName('Reliquary')
   halo(shell, 0, 0, 0, 0.72, 0x00eaff)
   return shell
 }

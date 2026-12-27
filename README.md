@@ -32,7 +32,7 @@ You start each run with the Marrow pistol. In the Ossuary, walk through the open
 
 Switch weapons with **Q** on desktop, or select **1** for Marrow and **2** for Breacher. On mobile, tap **Swap** at the top right. On Quest, click the stick on your gun controller. Each weapon keeps its own ammunition. Switching cancels an unfinished reload.
 
-Breacher holds six grenades. Each lit diamond represents one grenade. Shots arc under gravity, so aim above distant targets. Grenades explode on contact or after three seconds in flight. They deal up to six damage within a 4.5-meter blast radius, damage nearby wall panels and can hurt you within three meters. Direct hits count toward breaking vases. You can intercept enemy fireballs with either weapon.
+Breacher holds six ivory Reliquary grenades. Each lit diamond represents one grenade. Shots arc under gravity, so aim above distant targets. Grenades explode on contact or after three seconds in flight. They deal up to ten damage within a six-meter blast radius, damage nearby wall panels and can hurt you within three meters. A direct hit or a blast within one meter kills a full-health Warden. Direct hits count toward breaking vases. Grenades leave black scorch marks on solid surfaces and surviving vases. The marks fade away after 12 seconds. You can intercept enemy fireballs with either weapon.
 
 Use the same reload controls as Marrow. The launcher swings sideways for a 1.4-second reload on desktop and mobile unless reduced motion is enabled. In VR, point up for 0.45 seconds. Both weapons refill when you enter a level or retry.
 
@@ -93,6 +93,8 @@ The six source files in art were generated with Blender 5.3. To regenerate, run 
 The Blender build calls art/surfaces.py for the arena, pickups and pistol. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling.
 
 The Ossuary uses the Kiln asset slot. Run `blender -b --factory-startup --python-exit-code 1 -P art/ossuary.py` to rebuild the arena, its 512 px maps and assets/cover.json. Keep vertex colors enabled on export for the baked crevice shading. The single-sided floor and brass inlays share a separate mesh. The cloud and eclipse shader lives in game.js.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/grenades.py` to rebuild art/Grenades.blend and assets/Grenades.glb. The Blender file displays the three designs side by side. The game export includes only Reliquary, centered at the origin with Blender +Y forward and uses 128 px maps. Back up any manual edits first.
 
 Run `blender -b --factory-startup --python-exit-code 1 -P art/breacher.py` to rebuild art/Breacher.blend and assets/Breacher.glb using the materials in art/Volt.blend. This also regenerates the Breacher leather, cuff and skin maps in art/textures. Back up manual edits first. Preserve active vertex colors for the shadows between the fingers. Keep Drum and Barrel pivots, Charge0 through Charge5, Pod0 through Pod5, Support and TriggerHand for breacher.js.
 

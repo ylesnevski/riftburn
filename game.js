@@ -18,6 +18,7 @@ import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
 import { createBreacher, createGrenade, grenadeCapacity, grenadeInterval } from './breacher.js'
+import { createScorches } from './scorches.js'
 import './style.css'
 
 // Renderer and player rig
@@ -155,8 +156,8 @@ const files = import.meta.glob('./assets/*.glb', {
   import: 'default',
   eager: true,
 })
-const [level, gun, launcher, imp, warden, aid, vaseModel] = await Promise.all(
-  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase'].map(
+const [level, gun, launcher, imp, warden, aid, vaseModel, shells] = await Promise.all(
+  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase', 'Grenades'].map(
     async (name) => (await loader.loadAsync(files['./assets/' + name + '.glb'])).scene
   )
 ).catch((e) => {
@@ -165,6 +166,7 @@ const [level, gun, launcher, imp, warden, aid, vaseModel] = await Promise.all(
 })
 const walls = createWalls(scene, level)
 const basin = createBasin(scene)
+const scorches = createScorches(scene, walls)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
 for (const model of [level, gun, launcher, imp, warden, aid, vaseModel])
@@ -627,6 +629,7 @@ function start(local, orientation, index = 0, continuing = false) {
   camera.rotation.set(0, 0, 0, 'YXZ')
   head.set(0, local?.y ?? 1.65, 7)
   healTime = 0
+  scorches.reset()
   unlocked = continuing && unlocked
   equip(unlocked && launching)
   pickupTime = 0
@@ -672,6 +675,7 @@ function menu() {
   gameFullscreen = false
   selectArena(0, false)
   enemyEffects.reset()
+  scorches.reset()
   physics.disablePistol()
   physics.clearShards()
   state = 'menu'
@@ -1016,7 +1020,7 @@ function sight() {
 // Player projectiles
 const { bolt: plasma, predator: orb, bloom: eye } = createProjectiles(halo)
 const boltPool = []
-const grenade = createGrenade(halo)
+const grenade = createGrenade(shells, halo)
 const grenadePool = []
 
 function launchGrenade() {
@@ -1061,14 +1065,17 @@ function sweepGrenade(shot, dir, step, speed) {
   shot.position.addScaledVector(dir, intercept?.distance ?? limit)
   shot.scale.setScalar(vr ? T.MathUtils.smoothstep(head.distanceTo(shot.position), 0.95, 1.8) : 1)
   if (!intercept && !hit && !wall && shot.remaining > 0) return false
+  let direct
   if (intercept) interceptFireball(intercept, speed)
   else if (hit) {
     let obj = hit.object
     while (obj.parent !== scene) obj = obj.parent
-    physics.strike(obj, hit.point, dir)
+    if (!physics.strike(obj, hit.point, dir)) direct = obj
+    else if (obj.parent) scorches.mark(hit, hit.point, dir, obj)
   }
   sound(86, 0.62, 0.19)
-  explode(shot.position, 6, 4.5)
+  explode(shot.position, 10, 6, direct)
+  if (wall && !hit && !intercept) scorches.mark(wall, shot.position, dir)
   return true
 }
 
@@ -1224,7 +1231,7 @@ function vaseBlast(origin) {
   explode(origin, 2, enemyBlastRadius)
 }
 
-function explode(origin, strength, radius) {
+function explode(origin, strength, radius, direct) {
   // Match the Havok player capsule center, including jump height.
   const playerCenter = new V(head.x, rig.position.y + 0.82, head.z)
   const loss = blastDamage(playerCenter.distanceTo(origin), 30)
@@ -1235,7 +1242,7 @@ function explode(origin, strength, radius) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const enemy = enemies[i]
     const outward = enemy.position.clone().sub(origin)
-    const amount = blastDamage(outward.length(), strength, radius)
+    const amount = enemy === direct ? strength : blastDamage(outward.length(), strength, radius)
     if (!amount) continue
     hits++
     outward.normalize()
@@ -1612,6 +1619,7 @@ renderer.setAnimationLoop((ms, frame) => {
   if (state !== 'menu' && !vrSettings.mesh.visible) {
     enemyEffects.update(dt, head, bolts, shots, vr)
     walls.update(dt)
+    scorches.update(dt)
   }
   if (!vr) fps(ms, prefs.fps && state !== 'menu', false)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)

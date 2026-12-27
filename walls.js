@@ -81,6 +81,7 @@ export function createWalls(scene, level) {
       for (const cell of cells) {
         const poly = fracture(cell, cells)
         const n = poly.length
+        cell.faceStart = indices.length
         cell.start = positions.length / 3
         cell.pivot = center.clone().addScaledVector(right, cell.x)
         cell.pivot.y = cell.y
@@ -97,6 +98,7 @@ export function createWalls(scene, level) {
         const back = positions.length / 3
         for (const p of poly) vertex(p,-.24,.6)
         for (let i=1; i<n-1; i++) indices.push(back,back+i+1,back+i)
+        cell.faceEnd = indices.length
         cell.end = positions.length / 3
       }
       bay.last = indices.length
@@ -367,5 +369,13 @@ export function createWalls(scene, level) {
     syncBars()
     rebuild()
   }
-  return { trace, strike, blast, update, reset, blocks }
+  // Project only onto surviving cells, never across a breach or falling stone.
+  function panelTriangles(bay, add) {
+    for (const cell of bay.cells) {
+      if (cell.damage >= 1) continue
+      for (let i = cell.faceStart; i < cell.faceEnd; i += 3)
+        add(pos, faces[i], faces[i + 1], faces[i + 2])
+    }
+  }
+  return { trace, strike, blast, update, reset, blocks, panelTriangles }
 }
