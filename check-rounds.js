@@ -479,7 +479,10 @@ async function exerciseRounds() {
       await new Promise((resolve) => setTimeout(resolve, 8))
     }
   }
-  await settle(80)
+  // Let the worker process the preceding synchronous combat sequence before resetting.
+  await settle(50)
+  start()
+  await settle(30)
   const vase = physics.vases[0],
     home = vase.position.clone()
   function seals(target) {
@@ -492,6 +495,20 @@ async function exerciseRounds() {
   }
   check(seals(vase) === 4, 'four amber seals on each intact urn')
   check(home.y > 0.49 && home.y < 0.56, 'Havok floor contact ' + home.y)
+  const distantVase = physics.vases[4]
+  const distantHome = distantVase.position.clone()
+  const falling = grenade.clone()
+  falling.position.copy(home).x += 1.25
+  falling.remaining = 1
+  check(sweepGrenade(falling, new V(0, -1, 0), 1, 10), 'grenade hits floor beside vase')
+  await settle(145)
+  const upright = new V(0, 1, 0).applyQuaternion(vase.quaternion).y
+  check(vase.position.x < home.x - 0.3 && Math.abs(upright) < 0.5,
+    'blast tips vase away from impact ' + vase.position.x + ' tilt ' + upright)
+  check(seals(vase) === 4, 'splash does not consume seals')
+  check(distantVase.position.distanceTo(distantHome) < 0.05, 'distant vase stays put')
+  start()
+  await settle(30)
   camera.lookAt(home.clone().add(new V(0, 0.15, 0)))
   mouse = true
   tick()

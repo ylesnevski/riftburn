@@ -183,7 +183,12 @@ export function createPhysics(scene, model, gun, onShatter) {
       onShatter(object.position)
       return true
     }
-    if (entity.hasComponent(PhysicsManipulation)) return true
+    push(entity, point.clone().sub(object.position), direction, strength)
+    return true
+  }
+
+  function push(entity, offset, direction, strength) {
+    if (entity.hasComponent(PhysicsManipulation)) return
     // PhysicsManipulation applies force at the center. Derive spin from the
     // hit offset so a glancing blow behaves differently to a central shot.
     const impulse = direction
@@ -191,17 +196,26 @@ export function createPhysics(scene, model, gun, onShatter) {
       .normalize()
       .multiplyScalar(5.5 * strength)
     impulse.y = Math.max(0.9 * strength, impulse.y + 2.25 * strength)
-    const spin = point
-      .clone()
-      .sub(object.position)
-      .cross(impulse)
+    const spin = offset.cross(impulse)
       .multiplyScalar(4)
       .clampLength(0, 10)
     entity.addComponent(PhysicsManipulation, {
       force: impulse.toArray(),
       angularVelocity: spin.toArray(),
     })
-    return true
+  }
+
+  // Apply pressure above the center so a ground blast tips the vase outward.
+  // Direct hits already have a pending impulse and keep their own spin.
+  function pushVases(origin, radius) {
+    for (const vase of vases) {
+      const outward = vase.position.clone().sub(origin)
+      const distance = outward.length()
+      if (distance >= radius) continue
+      outward.y = 0
+      if (outward.lengthSq() < 1e-6) outward.x = 1
+      push(props.get(vase).entity, new Vector3(0, 0.17, 0), outward, 0.92 * (1 - distance / radius))
+    }
   }
 
   // Refresh world matrices before the next aiming or projectile query.
@@ -214,5 +228,5 @@ export function createPhysics(scene, model, gun, onShatter) {
     shards.update(dt)
     for (const vase of vases) vase.updateMatrixWorld(true)
   }
-  return { vases, reset, strike, step, disablePistol, clearShards: shards.reset }
+  return { vases, reset, strike, pushVases, step, disablePistol, clearShards: shards.reset }
 }

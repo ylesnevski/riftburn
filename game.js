@@ -1276,6 +1276,7 @@ function explode(origin, strength, radius, effect, direct) {
     const point = enemy.position.clone().addScaledVector(outward, -0.4)
     hitEnemy(enemy, amount, point, outward)
   }
+  if (effect === 'Grenade') physics.pushVases(origin, radius)
   walls.blast(origin, radius)
   enemyEffects.blast(effect, origin, radius, basin.elevation(origin.x, origin.z))
   blastNotice = hits === 1 ? 'BLAST • 1 ENEMY HIT' : 'BLAST • ' + hits + ' ENEMIES HIT'
