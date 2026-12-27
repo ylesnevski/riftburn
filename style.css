@@ -111,8 +111,6 @@ footer strong { color:#ffbb5c; letter-spacing:.14em; margin-right:1em }
   background:#541f19c9; border-color:#ffab76; color:#ffe4bc;
 }
 #touch #fire.pressed { background:#c24e23 }
-#touch #swap[hidden] { display:none }
-#touch #swap { right:max(10px,env(safe-area-inset-right)); top:6px; height:44px }
 #touch #backMenu { left:10px; top:10px; width:44px; height:44px }
 body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
 @media (orientation:portrait) {

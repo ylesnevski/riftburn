@@ -30,7 +30,10 @@ The game models and textures are included. Blender is only needed to edit or reg
 
 You start each run with the Marrow pistol. In the Ossuary, walk through the open arch on the left as you face the gate. Continue about seven meters into the rocks and look for a glowing cyan diamond. Walk within 1.35 meters of the launcher to pick it up and equip it. If you miss it, look beyond Frostspire’s open arch. Breacher stays unlocked through the gate and level retries. Starting a new run resets the pickup.
 
-Switch weapons with **Q** on desktop, or select **1** for Marrow and **2** for Breacher. On mobile, tap **Swap** at the top right. On Quest, click the stick on your gun controller. Each weapon keeps its own ammunition. Switching cancels an unfinished reload.
+On desktop, scroll the **mouse wheel** in either direction or press **Q** to switch weapons. One continuous scroll switches once. You can also select **1** for Marrow and **2** for Breacher. Each weapon keeps its own ammunition. Switching cancels an unfinished reload.
+
+- **Mobile** — Flick up or down directly on the visible weapon to switch. Start outside the Aim, Fire and Reload controls. Taps still fire, and horizontal drags or swipes elsewhere still aim.
+- **Quest** — Squeeze the grip over your gun-side shoulder to draw the Breacher grenade launcher or at your gun-side hip to draw the Marrow pistol. The other weapon is stowed automatically. Release the grip before drawing again. The controller vibrates on a swap if supported. Clicking the gun controller’s stick also switches weapons. Keep the gun in front of you when pointing up to reload.
 
 Breacher holds six ivory Reliquary grenades. Each lit diamond represents one grenade. Shots arc under gravity, so aim above distant targets. Grenades explode on contact or after three seconds in flight. They deal up to ten damage within a six-meter blast radius, damage nearby wall panels and can hurt you within three meters. A direct hit or a blast within one meter kills a full-health Warden. Direct hits count toward breaking vases. Grenades leave black scorch marks on solid surfaces and surviving vases. The marks fade away after 12 seconds. You can intercept enemy fireballs with either weapon.
 

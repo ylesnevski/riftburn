@@ -1,3 +1,4 @@
+import { Vector3 } from 'three'
 import { StatefulGamepad, loadInputProfile } from '@iwsdk/xr-input'
 const pads = new WeakMap()
 
@@ -67,10 +68,52 @@ export function vrControls(pads, prefs) {
     x: dual ? left.x : gun.x,
     y: dual ? left.y : gun.y,
     jump: dual ? left.jump || right.jump : gun.jump,
+    squeeze: gun.grip,
     grip: !dual && gun.grip,
     turnAxis: dual ? right.x : gun.grip ? gun.x : 0,
     dual: !!dual,
   }
+}
+
+// Measure from the tracked eyes, using headset yaw only. Both poses are
+// rig-local, so room-scale movement and snap turning need no correction.
+export function createHolster() {
+  const back = new Vector3()
+  let previous, squeezed = false, consumed = false
+
+  function reset() {
+    previous = null
+    consumed = false
+  }
+
+  function sample(controls, eye, orientation, hand) {
+    const { source, squeeze } = controls
+    const pressed = previous === source && squeeze && !squeezed
+    previous = source
+    squeezed = squeeze
+    if (!squeeze) consumed = false
+
+    back.set(0, 0, 1).applyQuaternion(orientation)
+    back.y = 0
+    const level = back.length()
+    back.normalize()
+    const dx = hand.x - eye.x, dy = hand.y - eye.y, dz = hand.z - eye.z
+    const depth = dx * back.x + dz * back.z
+    const side = (dx * back.z - dz * back.x) * (source.handedness === 'left' ? -1 : 1)
+    const gunSide = level > 0.25 && side > 0.08 && side < 0.5
+    const shoulder = gunSide && depth > -0.08 && depth < 0.4 && dy > -0.32 && dy < 0.18
+    const hip = gunSide && depth > -0.22 && depth < 0.22 && dy > -0.95 && dy < -0.45
+    if ((shoulder || hip) && pressed) {
+      controls.drawLauncher = shoulder
+      consumed = true
+    }
+    // A squeeze used to draw a weapon must not turn a one-handed player.
+    if (consumed && !controls.dual) controls.turnAxis = 0
+    // Allow normal hip fire until the player reaches for the grip.
+    return shoulder || (hip && consumed)
+  }
+
+  return { sample, reset }
 }
 
 // Require the stick to return near center before another snap.

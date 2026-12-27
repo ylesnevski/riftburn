@@ -118,7 +118,7 @@ export function createVrFeedback(rig) {
     if (reloadHintTime > 0) {
       prompt.show(eye, orientation, 'POINT UP TO RELOAD', '#ffdc88', reloadHintTime)
     } else if (pickupTime > 0) {
-      prompt.show(eye, orientation, 'BREACHER · CLICK STICK TO SWAP', '#70ffff', pickupTime)
+      prompt.show(eye, orientation, 'GRIP   HIP · PISTOL   /   SHOULDER · GL', '#70ffff', pickupTime)
     } else if (waveAt) {
       const seconds = (waveAt - performance.now()) / 1000
       prompt.show(eye, orientation, 'WAVE ' + wave + ' IN ' + Math.ceil(seconds) + 's', '#ffdc88', seconds)

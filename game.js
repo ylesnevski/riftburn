@@ -2,7 +2,7 @@
 // calls update() for gameplay and renders both desktop and headset views.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { motion, readController, vrControls, createTurn, vibrate } from './input.js'
+import { motion, readController, vrControls, createTurn, createHolster, vibrate } from './input.js'
 import { createSettings, createVrSettings, createFpsCounter } from './settings.js'
 import { createTouchControls } from './touch.js'
 import { spawnSites, collect, blastDamage, enemyBlastRadius } from './balance.js'
@@ -421,6 +421,8 @@ let stowed = grenadeCapacity
 let stowedCooldown = 0
 let pickupTime = 0
 let swapHeld = false
+let wheelDirection = 0
+let lastWheel = 0
 let waitForRelease = false
 
 function capacity() {
@@ -440,7 +442,6 @@ function equip(next) {
   pulseRing.position.z = next ? -0.52 : -0.445
   reloadTime = reloadHintTime = cool = 0
   dryClickPending = raisedAfterReload = reloadRequested = false
-  $('swap').hidden = !unlocked
   muzzle(0)
 }
 
@@ -455,6 +456,7 @@ function switchWeapon(next = !launching) {
   stowedCooldown = Math.max(0, previousCooldown)
   waitForRelease = held || mouse
   mechanism(230, 790, 0.14)
+  return true
 }
 
 const shotInterval = 0.145
@@ -589,7 +591,19 @@ function selectArena(index, playing = true) {
 
 const coarse = matchMedia('(pointer: coarse)')
 const pauseDialog = $('pause')
-const touch = createTouchControls($('touch'), pauseGame)
+// Test only on touch-down, against the current pose and field of view.
+const weaponRay = new T.Raycaster()
+const screenPoint = new T.Vector2()
+function touchesWeapon(x, y) {
+  if (!unlocked || !aim.visible || (state !== 'playing' && state !== 'exit')) return false
+  screenPoint.set(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight)
+  weaponRay.setFromCamera(screenPoint, camera)
+  return weaponRay.intersectObject(launching ? launcher : gun)
+    .some(hit => hit.object.isMesh && hit.object.visible)
+}
+
+const touch = createTouchControls($('touch'), pauseGame, touchesWeapon)
+const holster = createHolster()
 const settings = createSettings()
 const prefs = settings.prefs
 const vrSettings = createVrSettings(rig, settings)
@@ -608,6 +622,7 @@ function applyScreenView() {
 }
 
 function start(local, orientation, index = 0, continuing = false) {
+  holster.reset()
   turnVr(0, prefs.turn, 0)
   healthCue = null
   pistolHud.hide()
@@ -633,6 +648,7 @@ function start(local, orientation, index = 0, continuing = false) {
   unlocked = continuing && unlocked
   equip(unlocked && launching)
   pickupTime = 0
+  wheelDirection = 0
   waitForRelease = swapHeld = false
   ammo = capacity()
   stowed = launching ? magazineSize : grenadeCapacity
@@ -701,6 +717,7 @@ function menu() {
 menu()
 
 function resetInput() {
+  wheelDirection = 0
   touch.reset()
   mouse = false
   reloadRequested = false
@@ -842,6 +859,16 @@ function desktopButton(e) {
   else keys.delete(key)
 }
 window.onmousedown = window.onmouseup = desktopButton
+window.addEventListener('wheel', (e) => {
+  if (vr || mobile || !unlocked || pauseDialog.open || settings.dialog.open ||
+      (state !== 'playing' && state !== 'exit') || !e.deltaY || e.ctrlKey || e.metaKey) return
+  e.preventDefault()
+  // One flick can send many events. Reversing direction switches back immediately.
+  const direction = Math.sign(e.deltaY)
+  if (direction !== wheelDirection || e.timeStamp - lastWheel >= 150) switchWeapon()
+  wheelDirection = direction
+  lastWheel = e.timeStamp
+}, { passive: false })
 window.oncontextmenu = window.onauxclick = (e) => {
   if (!vr && state !== 'menu') e.preventDefault()
 }
@@ -868,7 +895,7 @@ if (!headsetBrowser && !coarse.matches) {
   if (!supported) $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
-    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Q  Swap   /   M  Pause   /   Esc  Menu'
+    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Wheel or Q  Swap   /   M  Pause   /   Esc  Menu'
 }
 if (coarse.matches && !headsetBrowser) {
   $('layout').textContent = 'MOBILE'
@@ -1074,7 +1101,7 @@ function sweepGrenade(shot, dir, step, speed) {
     else if (obj.parent) scorches.mark(hit, hit.point, dir, obj)
   }
   sound(86, 0.62, 0.19)
-  explode(shot.position, 10, 6, direct)
+  explode(shot.position, 10, 6, 'Grenade', direct)
   if (wall && !hit && !intercept) scorches.mark(wall, shot.position, dir)
   return true
 }
@@ -1104,9 +1131,9 @@ const back = new V(0, 0, -1)
 
 // Use the gun's world-space direction from sight(), independent of head tilt.
 // A desktop tap commits to the reload. VR requires holding the muzzle up.
-function updateMagazine(dt, trigger, pressed, haptic) {
+function updateMagazine(dt, trigger, pressed, haptic, atHolster) {
   reloadHintTime = Math.max(0, reloadHintTime - dt)
-  const raised = vr && direction.y >= reloadAngle
+  const raised = vr && !atHolster && direction.y >= reloadAngle
   const reloading = vr
     ? raised && (!trigger || !ammo || reloadTime > 0)
     : reloadRequested || reloadTime > 0
@@ -1228,10 +1255,10 @@ function vaseBlast(origin) {
   sound(1580, 0.33, 0.035)
   sound(2690, 0.48, 0.018)
 
-  explode(origin, 2, enemyBlastRadius)
+  explode(origin, 2, enemyBlastRadius, 'Eclipse')
 }
 
-function explode(origin, strength, radius, direct) {
+function explode(origin, strength, radius, effect, direct) {
   // Match the Havok player capsule center, including jump height.
   const playerCenter = new V(head.x, rig.position.y + 0.82, head.z)
   const loss = blastDamage(playerCenter.distanceTo(origin), 30)
@@ -1250,7 +1277,7 @@ function explode(origin, strength, radius, direct) {
     hitEnemy(enemy, amount, point, outward)
   }
   walls.blast(origin, radius)
-  enemyEffects.vaseBurst(origin, radius, basin.elevation(origin.x, origin.z))
+  enemyEffects.blast(effect, origin, radius, basin.elevation(origin.x, origin.z))
   blastNotice = hits === 1 ? 'BLAST • 1 ENEMY HIT' : 'BLAST • ' + hits + ' ENEMIES HIT'
   blastUntil = performance.now() + 1800
 }
@@ -1373,6 +1400,7 @@ function update(dt, t, frame) {
     const ref = renderer.xr.getReferenceSpace(),
       view = frame?.getViewerPose(ref)
     if (!view) {
+      holster.reset()
       feedback.hide()
       pistolHud.hide()
       panel.visible = false
@@ -1392,6 +1420,7 @@ function update(dt, t, frame) {
     const wasOpen = vrSettings.mesh.visible
     vrSettings.update(pads, local, q)
     if (vrSettings.mesh.visible) {
+      holster.reset()
       if (!wasOpen) pausedAt = performance.now()
       panel.visible = aim.visible = dot.visible = false
       feedback.hide()
@@ -1419,6 +1448,7 @@ function update(dt, t, frame) {
       feedback.hide()
     }
     if (!pose) {
+      holster.reset()
       physics.disablePistol()
       reloadTime = 0
       muzzle(0)
@@ -1428,7 +1458,11 @@ function update(dt, t, frame) {
     }
     aim.position.copy(pose.transform.position)
     aim.quaternion.copy(pose.transform.orientation)
-    if (releaseTrigger) {
+    if (unlocked && (state === 'playing' || state === 'exit')) {
+      const grip = source.gripSpace && frame.getPose(source.gripSpace, ref)
+      controls.atHolster = holster.sample(controls, local, q, grip?.transform.position ?? aim.position)
+    } else holster.reset()
+    if (controls.atHolster || releaseTrigger) {
       releaseTrigger = controls.fire
       controls.fire = false
     }
@@ -1464,14 +1498,16 @@ function update(dt, t, frame) {
     unlocked = true
     breacher.pickup.visible = false
     switchWeapon(true)
-    blastNotice = 'BREACHER  ·  ' + (mobile ? 'TAP SWAP' : 'Q TO SWITCH')
+    blastNotice = 'BREACHER  ·  ' + (mobile ? 'SWIPE UP OR DOWN ON WEAPON' : 'WHEEL OR Q TO SWITCH')
     blastUntil = performance.now() + 3000
     sound(880, 0.4)
     if (vr) {
       pickupTime = 3
       vibrate(controls.haptic, 'reload')
     }
-  } else if (controls.swap && !swapHeld) switchWeapon()
+  } else if (controls.drawLauncher !== undefined || (controls.swap && !swapHeld)) {
+    if (switchWeapon(controls.drawLauncher) && vr) vibrate(controls.haptic, 'reload')
+  }
   swapHeld = vr && !!controls.swap
   if (waitForRelease) {
     waitForRelease = controls.fire
@@ -1551,7 +1587,7 @@ function update(dt, t, frame) {
   cool -= dt
   stowedCooldown = Math.max(0, stowedCooldown - dt)
   damage = Math.max(0, damage - dt)
-  const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic)
+  const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic, controls.atHolster)
   if (launching) breacher.animate(ammo, reloadTime / reloadSeconds(), cool, vr, reducedMotion.matches)
   else animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
   if (vr) {

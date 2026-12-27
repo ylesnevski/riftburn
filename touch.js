@@ -1,10 +1,29 @@
 // Each thumb owns its own pointer. Buffer short taps until the next game
 // frame so a press and release between frames still fires or jumps once.
-export function createTouchControls(root, menu) {
+export function createTouchControls(root, menu, touchesWeapon) {
   const active = new Map()
   const taps = new Set()
   const axes = { move: [0, 0], look: [0, 0], fire: [0, 0] }
   let swipeX = 0, swipeY = 0
+
+  // Hold a possible weapon flick briefly so it can't also pitch the camera.
+  // Horizontal drags and slower vertical drags return to normal aiming.
+  function weaponFlick(e, pointer) {
+    if (pointer.swapped) return true
+    if (!pointer.weapon) return false
+    const dx = Math.abs(e.clientX - pointer.x)
+    const dy = Math.abs(e.clientY - pointer.y)
+    const threshold = Math.min(64, Math.max(34, 0.1 * Math.min(innerWidth, innerHeight)))
+    if (e.timeStamp - pointer.started <= 320 && (dx < 8 || dy > dx * 1.5)) {
+      if (dy >= threshold) {
+        pointer.swapped = true
+        return true
+      }
+      if (e.type !== 'pointerup') return true
+    }
+    pointer.weapon = false
+    return false
+  }
 
   function drag(e, pointer) {
     const { el, action, x, y, radius } = pointer
@@ -42,6 +61,10 @@ export function createTouchControls(root, menu) {
     e.preventDefault()
     root.setPointerCapture(e.pointerId)
     const pointer = { id: e.pointerId, action, el, free: !control, x: e.clientX, y: e.clientY }
+    if (!control && action === 'look' && touchesWeapon(e.clientX, e.clientY)) {
+      pointer.weapon = true
+      pointer.started = e.timeStamp
+    }
     active.set(action, pointer)
     el.classList.add('pressed')
     if (axes[action]) {
@@ -62,6 +85,7 @@ export function createTouchControls(root, menu) {
   root.onpointermove = (e) => {
     const pointer = find(e)
     if (!pointer) return
+    if (weaponFlick(e, pointer)) return
     if (axes[pointer.action]) drag(e, pointer)
     else if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 10) pointer.moved = true
   }
@@ -76,14 +100,18 @@ export function createTouchControls(root, menu) {
   root.onpointerup = root.onpointercancel = root.onlostpointercapture = (e) => {
     const pointer = find(e)
     if (!pointer) return
+    if (e.type === 'pointerup' && pointer.weapon && !weaponFlick(e, pointer)) drag(e, pointer)
     release(pointer)
     if (e.type !== 'pointerup') {
       taps.delete(pointer.action)
       return
     }
+    if (pointer.swapped) {
+      taps.add('swap')
+      return
+    }
     if (pointer.moved) return
     if (pointer.action === 'look' || pointer.free) taps.add('fire')
-    if (pointer.action === 'swap') taps.add('swap')
     if (pointer.action === 'menu') menu()
   }
   function reset() {

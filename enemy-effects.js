@@ -57,8 +57,8 @@ export function createEnemyEffects(scene, halo) {
   })
   let nextWave = 0
 
-  function vaseBurst(origin, radius, ground = 0) {
-    bursts.play('Eclipse', origin)
+  function blast(effect, origin, radius, ground) {
+    bursts.play(effect, origin)
     const wave = waves[nextWave++ % waves.length]
     wave.age = 0
     wave.radius = radius
@@ -359,5 +359,5 @@ export function createEnemyEffects(scene, halo) {
     drops.visible = false
   }
 
-  return { impact, cinders, hit, flinch, vaseBurst, fireballBurst, update, reset }
+  return { impact, cinders, hit, flinch, blast, fireballBurst, update, reset }
 }

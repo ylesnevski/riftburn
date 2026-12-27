@@ -51,6 +51,9 @@ async function exerciseRounds() {
   }
   start()
   const swapKey = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+  const scroll = (deltaY, options = {}) =>
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true, ...options }))
+  check(scroll(100), 'wheel ignored without Breacher')
   swapKey('Digit2')
   check(!launching && !unlocked && breacher.pickup.visible && gun.visible, 'pistol only on a new run')
   ammo = 7
@@ -68,17 +71,24 @@ async function exerciseRounds() {
   check(grenadeShot.name === 'Reliquary', 'first shot uses the ivory shell')
   tick()
   const vy = grenadeShot.velocity.y
-  swapKey('Digit1')
+  check(scroll(100, { ctrlKey: true }) && launching, 'browser zoom leaves weapon unchanged')
+  check(!scroll(100) && !launching, 'wheel returns to Marrow')
+  scroll(100)
   tick()
   check(!launching && ammo === 7 && grenadeShot.velocity.y < vy, 'grenade keeps falling after switching')
   for (let i = 0; i < 24; i++) tick()
   check(!bolts.length && blastUntil > performance.now(), 'grenade explodes on the floor')
+  check(active('Grenade') && !active('Eclipse'), 'grenade flashes without a black disk')
   const scorch = scene.getObjectByName('Grenade scorch')
   check(scorch.visible && scorch.geometry.attributes.position.count > 0, 'floor impact leaves soot')
   scorches.update(9)
   check(scorch.material.opacity > 0 && scorch.material.opacity < 1, 'scorch fades')
   scorches.update(3)
   check(!scorch.visible, 'scorch expires')
+  scroll(-100)
+  check(launching && ammo === 5, 'reverse scroll returns to Breacher')
+  swapKey('KeyQ')
+  check(!launching && ammo === 7, 'keyboard swap still works')
   swapKey('KeyQ')
   check(launching && ammo === 5, 'independent magazines')
   tapReload()
@@ -633,6 +643,65 @@ async function exerciseRounds() {
   stepVR()
   stepVR()
   check(launching && !launcher.getObjectByName('Support').visible, 'VR pickup without fixed gloves')
+  // Holding grip to turn before reaching the hip must not draw the pistol.
+  const squeeze = source.gamepad.buttons[1]
+  squeeze.value = 1
+  stepVR()
+  gunPose.position.set(.22, .94, -.05)
+  stepVR()
+  check(launching, 'held grip does not draw')
+  squeeze.value = 0
+  stepVR()
+  squeeze.value = 1
+  source.gamepad.buttons[0].value = 1
+  stepVR()
+  stepVR()
+  check(!launching && ammo === 12 && !bolts.length, 'hip draws pistol without firing')
+  squeeze.value = source.gamepad.buttons[0].value = 0
+  stepVR()
+  squeeze.value = 1
+  stepVR()
+  check(!launching, 'hip with pistol already drawn keeps pistol')
+  squeeze.value = 0
+  gunPose.position.set(.22, 1.49, .08)
+  stepVR()
+  squeeze.value = 1
+  stepVR()
+  check(launching, 'right shoulder draws launcher')
+  squeeze.value = 0
+  stepVR()
+  squeeze.value = 1
+  stepVR()
+  check(launching, 'shoulder with launcher already drawn keeps launcher')
+  squeeze.value = 0
+  stepVR()
+  settings.select('hand', 'left')
+  settings.select('hands', 1)
+  leftPose.position.set(-.21, .94, 0)
+  stepVR()
+  leftPad.gamepad.buttons[1].value = 1
+  stepVR()
+  check(!launching, 'left hip draws pistol')
+  leftPad.gamepad.buttons[1].value = 0
+  leftPose.position.set(.21, 1.5, .1)
+  stepVR()
+  leftPad.gamepad.buttons[1].value = 1
+  stepVR()
+  check(!launching, 'wrong shoulder ignored')
+  leftPad.gamepad.buttons[1].value = 0
+  stepVR()
+  leftPose.position.set(-.21, 1.5, .1)
+  leftPad.gamepad.axes[2] = 1
+  leftPad.gamepad.buttons[1].value = 1
+  const shoulderYaw = rig.rotation.y
+  stepVR()
+  check(launching && rig.rotation.y === shoulderYaw, 'left shoulder draw does not turn')
+  leftPad.gamepad.axes[2] = leftPad.gamepad.buttons[1].value = 0
+  leftPose.position.set(-.2, 1.3, -.4)
+  gunPose.position.set(.2, 1.25, -.3)
+  settings.select('hands', 2)
+  settings.select('hand', 'right')
+  stepVR()
   source.gamepad.buttons[3].pressed = true
   stepVR()
   stepVR()
@@ -1001,6 +1070,28 @@ async function exerciseRounds() {
   start()
   check(!lightning.visible, 'reset clears lightning')
   check(spill.every(o => o.intensity === 0) && !shots.length, 'reset removes projectile light')
+  // Drive real touch events from Playwright against the displayed weapon.
+  renderer.setAnimationLoop(null)
+  mobile = true
+  $('touch').hidden = false
+  document.body.classList.add('touch')
+  start()
+  applyScreenView()
+  rig.position.copy(breacher.pickup.position)
+  tick()
+  tick()
+  window.touchFrame = () => {
+    tick()
+    renderer.render(scene, camera)
+    return [launching, ammo, camera.rotation.x, camera.rotation.y]
+  }
+  window.weaponPoint = () => {
+    for (let y = Math.ceil(innerHeight * .65); y < innerHeight - 55; y += 8)
+      for (let x = Math.ceil(innerWidth * .55); x < innerWidth; x += 8)
+        if (document.elementFromPoint(x, y) === $('touch') && touchesWeapon(x, y)) return { x, y }
+    throw Error('no reachable weapon surface')
+  }
+  window.touchFrame()
   window.roundsPassed = true
 }
 
@@ -1022,7 +1113,7 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 })
 try {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 844, height: 390 } })
   page.on('pageerror', (e) => console.error(e))
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text())
@@ -1030,8 +1121,30 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForFunction(() => window.roundsPassed, null, { timeout: 25000 })
   assert(await page.evaluate(() => window.roundsPassed))
+  const session = await page.context().newCDPSession(page)
+  async function flick(dx, dy, end = 'touchEnd') {
+    const point = await page.evaluate(() => window.weaponPoint())
+    // Keep the simulated gesture duration independent of software rendering speed.
+    let timestamp = Date.now() / 1000
+    const send = (type, ...touchPoints) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: timestamp += 0.045 })
+    await send('touchStart', point)
+    await send('touchMove', { x: point.x + dx, y: point.y + dy })
+    await send(end)
+    return page.evaluate(() => window.touchFrame())
+  }
+  assert.deepEqual(await flick(0, -54), [false, 12, 0, 0])
+  assert.deepEqual(await flick(0, 54), [true, 6, 0, 0])
+  assert.deepEqual(await flick(0, -54, 'touchCancel'), [true, 6, 0, 0])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForFunction(() => innerHeight === 844 && document.querySelector('body > canvas').height === 844)
+  await page.evaluate(() => window.touchFrame())
+  assert.deepEqual(await flick(0, -54), [false, 12, 0, 0])
+  assert.deepEqual(await flick(0, 54), [true, 6, 0, 0])
+  const [launcher, rounds, , yaw] = await flick(60, 0)
+  assert(launcher && rounds === 6 && yaw < 0, 'horizontal swipe on weapon still aims')
   console.log(
-    'Gate crossing, both levels, magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
+    'Shoulder and hip holsters, weapon swipes, gate crossing, both levels, magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
   )
 } finally {
   await browser.close()

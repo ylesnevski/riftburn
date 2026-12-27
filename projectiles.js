@@ -417,7 +417,7 @@ export function createBursts(scene, halo) {
     slot.age = 0
     const g = slot.group
     g.position.copy(point)
-    if (kind === 'Eclipse') g.position.y += 0.42
+    if (kind === 'Eclipse' || kind === 'Grenade') g.position.y += 0.42
     if (normal) {
       g.position.addScaledVector(normal, 0.024)
       g.quaternion.setFromUnitVectors(forward, normal)
@@ -454,9 +454,9 @@ export function createBursts(scene, halo) {
       if (!group.visible) continue
       const age = (e.age += dt)
       const impact = kind === 'Impact',
-        eclipse = kind === 'Eclipse',
+        blast = kind === 'Eclipse' || kind === 'Grenade',
         death = kind === 'Rupture'
-      const u = Math.min(1, age / (impact ? 0.31 : eclipse ? 0.78 : death ? 0.58 : 0.26))
+      const u = Math.min(1, age / (impact ? 0.31 : blast ? 0.78 : death ? 0.58 : 0.26))
       const near = smooth(head.distanceTo(group.position), vr ? 0.85 : 0.35, vr ? 1.8 : 1)
       group.visible = u < 1
       const fade = 1 - smooth(u, 0.32, 1)
@@ -467,7 +467,7 @@ export function createBursts(scene, halo) {
         parts[0].scale.setScalar(0.04 + 0.54 * spread)
         parts[1].scale.setScalar(0.04 + 0.45 * spread)
         parts[1].rotation.z = u * 0.8
-      } else if (eclipse) {
+      } else if (kind === 'Eclipse') {
         parts[0].scale.setScalar((1.15 + 0.6 * Math.sin(u * Math.PI)) * Math.sqrt(fade))
         parts[0].material.rotation = age * 1.6
       } else if (death) {
@@ -476,13 +476,13 @@ export function createBursts(scene, halo) {
         parts[0].scale.setScalar(spread)
         parts[1].scale.setScalar(spread * 0.78)
       }
-      glow.scale.setScalar((eclipse ? 2.4 : death ? 2.3 : 1.04) * (0.65 + spread))
+      glow.scale.setScalar((blast ? 2.4 : death ? 2.3 : 1.04) * (0.65 + spread))
       glow.material.opacity = (1 - u) ** 2 * (vr ? 0.65 : 1)
       illuminate(
         impact ? 0 : 1,
         group.position,
-        near * (1 - u) ** 2 * (eclipse ? 35 : death ? 24 : 12),
-        impact ? cyan : eclipse ? 0xffab1a : fire,
+        near * (1 - u) ** 2 * (blast ? 35 : death ? 24 : 12),
+        impact ? cyan : blast ? 0xffab1a : fire,
         head,
       )
     }
