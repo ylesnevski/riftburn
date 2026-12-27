@@ -601,6 +601,19 @@ async function exerciseRounds() {
   await settle(10)
   check(physics.vases.length === 6 && vase.parent === scene, 'vase restored')
   check(seals(vase) === 4, 'reset relights every seal')
+  const sourceVase = physics.vases[1]
+  const farVase = physics.vases[5]
+  const farHome = farVase.position.clone()
+  for (let i = 0; i < 4; i++) shoot(sourceVase)
+  await settle(145)
+  const vaseTilt = new V(0, 1, 0).applyQuaternion(vase.quaternion).y
+  check(vase.position.x < home.x - 0.3 && Math.abs(vaseTilt) < 0.5,
+    'shattering a vase topples its neighbor outward ' + vase.position.x + ' tilt ' + vaseTilt)
+  check(physics.vases.length === 5 && physics.vases.every(target => seals(target) === 4),
+    'vase shockwave leaves neighboring seals intact')
+  check(farVase.position.distanceTo(farHome) < 0.05, 'vase outside shockwave stays put')
+  start()
+  await settle(15)
   for (const target of [...physics.vases]) {
     for (let i = 0; i < 4; i++) shoot(target)
     await settle(2)
