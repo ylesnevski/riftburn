@@ -36,6 +36,15 @@ assert.equal(collect(kit, kit, 82), 100)
 for (const name of ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase']) {
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+  if (name === 'Breacher') {
+    for (const hand of ['Support', 'TriggerHand']) {
+      const node = doc.nodes.find(n => n.name === hand)
+      const parts = doc.meshes[node.mesh].primitives
+      assert.deepEqual(parts.map(p => doc.materials[p.material].name).sort(),
+        ['Breacher_Cuff', 'Breacher_Leather', 'Breacher_Skin'])
+      assert(parts.every(p => 'COLOR_0' in p.attributes), hand + ' missing baked shading')
+    }
+  }
   let mapped = 0
   for (const { attributes, material } of doc.meshes.flatMap((mesh) => mesh.primitives)) {
     const m = doc.materials[material]

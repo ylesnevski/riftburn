@@ -30,7 +30,23 @@ def fields(family,material,color):
     height=.27*cloudy+.055*grit
     rust=np.zeros_like(x)
     wear=np.zeros_like(x)
-    if family=='Relic' and material in ('Turquoise','Emerald'):
+    if family=='Breacher' and material=='Skin':
+        vein=ramp(1-abs(noise(6,2)+.18*noise(10,4)+.04*noise(20))*6)
+        hair=ramp((noise(128,18)-1.75)*1.6)
+        value=.98+.052*cloudy+.024*grit-.024*vein-.12*hair
+        height=.018*grit+.18*vein-.024*hair
+    elif family=='Breacher':
+        # Broken pebble grain and shallow compression folds in black leather.
+        pebble=np.tanh(1.7*noise(85,106))
+        folds=ramp(1-abs(noise(5,21)+.2*noise(15,26))*3)*ramp(cloudy+.65)
+        value=1+.14*cloudy+.085*grit+.09*pebble-.22*folds
+        height=.08*pebble+.034*grit-.24*folds
+        if material=='Cuff':
+            hem=np.minimum(y,1-y)
+            thread=ramp(1-abs(hem-.105)*27)*ramp(5*(wave(x*32)+.33))
+            height+=.35*thread-.12*ramp(1-abs(hem-.15)*65)
+            wear=.68*thread
+    elif family=='Relic' and material in ('Turquoise','Emerald'):
         # Hairline crazing in the fired glaze. Wrap seed indices across
         # texture boundaries so the field closes around the turned vessel.
         ncell=21

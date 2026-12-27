@@ -1,4 +1,4 @@
-"""Breacher art study. +Y forward, optional posed gauntlets for first-person previews."""
+"""Breacher launcher and removable first-person leather gloves. +Y forward."""
 from math import cos, sin, tau
 from pathlib import Path
 import sys
@@ -6,7 +6,9 @@ import bpy
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-from marrow import Part
+from marrow import Part, surface
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 with bpy.data.libraries.load(str(ART / 'Volt.blend')) as (_, dst):
@@ -125,32 +127,114 @@ rotor = drum.save('Drum', (0,199,-65))
 for j, pod in enumerate(pods):
     pod.save('Pod' + str(j), (0,199,-65), rotor)
 
-# Left support hand and right firing hand are removable preview meshes.
-for s, y, name in [(-1,390,'Support'), (1,0,'TriggerHand')]:
+# One removable mesh per hand keeps the dropped weapon and tracked VR pose clear.
+leather = surface('Leather', '595659', 0, .43, family='Breacher')
+skin = surface('Skin', 'e0a37c', 0, .64, family='Breacher')
+cuff = surface('Cuff', '4c494d', 0, .47, family='Breacher')
+
+
+def arm(hand, start, direction):
+    # Elliptical sections broaden from wrist to forearm. Keep the strap on
+    # the same local axes as the wrist, independent of the grip angle.
+    axis = Vector(direction).normalized()
+    u = axis.cross(Vector((0,0,1))).normalized()
+    v = axis.cross(u)
+
+    def wrap(mat, profile, angle=0, arc=tau, segments=24):
+        closed = arc == tau
+        rows = []
+        for d, w, h in profile:
+            ring = []
+            for j in range(segments + (not closed)):
+                a = angle + arc*j/segments
+                point = start + axis*d + u*(w*cos(a)) + v*(h*sin(a))
+                ring.append(hand.bm.verts.new(point*.001))
+            rows.append(ring)
+        span = profile[-1][0]-profile[0][0]
+        for i in range(1,len(rows)):
+            prev, cur = rows[i-1:i+1]
+            y0, y1 = [(p[0]-profile[0][0])/span for p in profile[i-1:i+1]]
+            for j in range(segments):
+                k = (j+1)%len(cur)
+                x0, x1 = j/segments, (j+1)/segments
+                hand.face([prev[j],prev[k],cur[k],cur[j]],mat,
+                          [(x0,y0),(x1,y0),(x1,y1),(x0,y1)],True)
+            if not closed:
+                hand.face([prev[-1],prev[0],cur[0],cur[-1]],mat,[(0,0),(1,0),(1,1),(0,1)])
+        for ring in [rows[0],rows[-1]]:
+            hand.face(ring,mat,[(.5+.47*cos(tau*j/len(ring)),.5+.47*sin(tau*j/len(ring)))
+                                for j in range(len(ring))])
+
+    wrap(skin, [(57,32,28),(91,37,32),(125,41,36),(170,47,41),(217,51,46),
+                (260,51,47),(305,48,44),(350,43,42),(685,46,46)])
+    wrap(leather, [(-15,33,28),(8,40,34),(19,39,33),(25,41,34),(31,38,32),
+                   (36,39,33),(40,38,31),(63,37,32)])
+    wrap(cuff, [(39,38,32),(42,41,35),(82,45,39),(87,46,40),(90,45,39),(91,40,35)])
+    for a in [0,tau/2]:
+        wrap(cuff, [(48,40,35),(51,46,41),(74,48,42),(77,41,35)], a-.18, 1.38, 10)
+
+
+def shade_hand(mesh):
+    # Short contact shadows between curled fingers, plus a soft edge light
+    # to keep dark leather legible when the launcher shades the hand.
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices],
+                                [p.vertices[:] for p in mesh.polygons], all_triangles=True)
+    colors = mesh.color_attributes.new(name='GloveShade', type='BYTE_COLOR', domain='POINT')
+    key = Vector((-.55,-.4,.74)).normalized()
+    directions = []
+    for i in range(48):
+        z = (i+.5)/24-1
+        radius = (1-z*z)**.5
+        directions.append(Vector((radius*cos(2.4*i),radius*sin(2.4*i),z)))
+    for vertex in mesh.vertices:
+        normal = vertex.normal
+        start = vertex.co+.0006*normal
+        shade = 0
+        for direction in directions:
+            weight = direction.dot(normal)
+            if weight <= 0:
+                continue
+            distance = tree.ray_cast(start,direction,.04)[3]
+            if distance is not None:
+                shade += weight*(1-distance/.04)
+        facing = max(0, key.dot(normal))
+        fill = .72+.28*facing if vertex.co.z < -.2 else .21+.45*facing+.34*facing**6
+        light = fill*max(.12, 1-shade/12)
+        colors.data[vertex.index].color = (light,light,light,1)
+
+
+def glove(side, y, name):
     hand = Part()
-    hand.sweep(iron, [(s*29,y-4,-75,23,35),(s*33,y-16,-107,29,44),
-                      (s*32,y-34,-140,28,33),(s*43,y-61,-153,29,29)], 12, smooth=True)
+    support = side < 0
+
+    def shape(rows):
+        hand.sweep(leather, [(side*x,y+d,z,w,h) for x,d,z,w,h in rows], 12, smooth=True)
+
+    # Palm, heel and thumb pad. The finger tips curl behind the grip.
+    shape([(30,0,-58,11,17),(34,-6,-73,20,34),(35,-10,-92,23,43),
+           (33,-17,-118,23,44),(31,-27,-139,22,36),(29,-37,-153,16,24)])
+    shape([(27,-27,-145,25,22),(8,-42,-134,30,26),(-13,-49,-113,29,25),
+           (-20,-48,-91,25,24),(-24,-40,-78,21,19),(-34,-26,-72,17,17),
+           (-41,-8,-76,16,15),(-44,6,-80,14,14),(-44,15,-84,11,11),(-42,20,-86,5,5)])
     for j in range(4):
-        z = -73-j*21 if s < 0 else [-57,-96,-117,-138][j]
-        v = y-j*4 + (8 if s > 0 and j == 0 else 0)
-        hand.sweep(iron, [(s*x,v+d,z+h,r,r) for x,d,h,r in
-                          [(36,1,-5,13),(27,26,0,12),(10,36,1,11),
-                           (-15,35,0,10),(-30,20,-4,9),(-32,5,-6,7)]], 9, smooth=True)
-        plate(hand, brass, s*36, v+19, z, 17, 20, 16)
-    hand.sweep(red, [(s*25,y-45,-114,21,24),(0,y-47,-84,18,19),
-                     (-s*29,y-34,-70,15,16),(-s*38,y-4,-63,12,13),
-                     (-s*36,y+17,-62,9,10)], 10, smooth=True)
-    plate(hand, bone, s*56, y-19, -108, 16, 54, 65, 7)
-    for j in range(3):
-        plate(hand, brass, s*64, y-25, -127+j*18, 5, 29, 6)
-    def wrist(d, r):
-        return (s*(41+d*(.79 if s<0 else .44)),y-53-d,-151-d*.42,r,r)
-    hand.sweep(red, [wrist(0,28),wrist(64,39),wrist(435,67)], 12)
-    for d, mat in [(14,brass),(25,iron),(36,bone),(48,iron),(60,brass)]:
-        hand.sweep(mat, [wrist(d,42),wrist(d+11,43)], 12)
-    hand.save(name)
+        z = -76-j*22 if support else [-57,-96,-119,-140][j]
+        offset = (8 if not support and j == 0 else 0)-j*4
+        r = [11,13,12.5,11][j]
+        shape([(x,d+offset,z+h,r*f,r*f) for x,d,h,f in [
+            (35,-6,-4,1.15),(34,14,0,1.2),(27,28,2,1.1),(16,35,2,1),
+            (0,38,1,1),(-17,35,0,1.03),(-27,29,-1,1),(-32,20,-2,.96),
+            (-36,6,-4,1),(-36,-12,-4,.96),(-34,-21,-4,.8),(-31,-28,-4,.45)]])
+    if support:
+        shape([(31,-32,-132,18,25),(41,-33,-110,22,29),(45,-25,-86,18,28),
+               (42,-17,-74,13,18)])
+    arm(hand, Vector((side*29,y-34,-128)), (-.9,-.64,-.91) if support else (.77,-1,-.65))
+    shade_hand(hand.save(name).data)
+
+
+glove(-1,390,'Support')
+glove(1,0,'TriggerHand')
 
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=str(ART/'Breacher.blend'))
 bpy.ops.export_scene.gltf(filepath=str(ART.parent/'assets'/'Breacher.glb'),
-                          export_format='GLB', export_tangents=True)
+                          export_format='GLB', export_tangents=True, export_vertex_color='ACTIVE')
