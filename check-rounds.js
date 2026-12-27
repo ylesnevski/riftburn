@@ -50,6 +50,53 @@ async function exerciseRounds() {
       window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyR' }))
   }
   start()
+  const swapKey = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+  swapKey('Digit2')
+  check(!launching && !unlocked && breacher.pickup.visible && gun.visible, 'pistol only on a new run')
+  ammo = 7
+  rig.position.set(-10, 0, -6)
+  keys.add('KeyA')
+  for (let i = 0; i < 70 && !unlocked; i++) tick()
+  keys.clear()
+  check(unlocked && launching && ammo === 6 && !breacher.pickup.visible && !gun.visible,
+    'walk through the west arch and collect Breacher')
+  rig.position.set(0, 0, 7)
+  camera.rotation.x = -0.3
+  tick()
+  fire()
+  const grenadeShot = bolts[0]
+  tick()
+  const vy = grenadeShot.velocity.y
+  swapKey('Digit1')
+  tick()
+  check(!launching && ammo === 7 && grenadeShot.velocity.y < vy, 'grenade keeps falling after switching')
+  for (let i = 0; i < 24; i++) tick()
+  check(!bolts.length && blastUntil > performance.now(), 'grenade explodes on the floor')
+  swapKey('KeyQ')
+  check(launching && ammo === 5, 'independent magazines')
+  tapReload()
+  for (let i = 0; i < 16; i++) tick()
+  check(reloadTime && launcher.rotation.y > 0.6, 'Breacher swings across during reload')
+  swapKey('Digit1')
+  swapKey('Digit2')
+  check(!reloadTime && ammo === 5, 'switch cancels reload')
+  tapReload()
+  for (let i = 0; i < 38; i++) tick()
+  check(ammo === 6 && !reloadTime && label.includes('6/6'), 'reload fills only six chambers')
+  camera.rotation.x = 0
+  spawn()
+  enemies[0].position.set(0, 1.6, 2)
+  enemies[1].position.set(1.3, 1.6, 2)
+  tick()
+  mouse = true
+  tick()
+  mouse = false
+  for (let i = 0; i < 10; i++) tick()
+  check(kills === 2 && enemies.length === 1 && hp === 100, 'direct hit and splash kill nearby enemies once')
+  start(undefined, undefined, 1, true)
+  check(launching && !breacher.pickup.visible, 'carry through gate')
+  start()
+  check(!unlocked && !launching && ammo === 12, 'new run resets inventory')
   const perimeter = scene.getObjectByName('Fractured basalt').geometry
   function startingPanels() {
     const panels = new Set()
@@ -157,6 +204,8 @@ async function exerciseRounds() {
   rig.position.set(-6,0,-9)
   walkFor('KeyW', 36)
   check(head.z < -14, 'Frostspire starting breach is walkable')
+  walkFor('KeyW', 32)
+  check(launching && unlocked, 'Frostspire pickup reachable through starting arch')
   mobile = true
   start()
   applyScreenView()
@@ -558,6 +607,17 @@ async function exerciseRounds() {
     getPose: space => ({ transform: space === leftPad.targetRaySpace ? leftPose : gunPose }),
   }
   const stepVR = () => update(0.02, 1, dualFrame)
+  start()
+  rig.position.copy(breacher.pickup.position)
+  stepVR()
+  stepVR()
+  check(launching && !launcher.getObjectByName('Support').visible, 'VR pickup without fixed gloves')
+  source.gamepad.buttons[3].pressed = true
+  stepVR()
+  stepVR()
+  check(!launching, 'thumbstick press switches once')
+  source.gamepad.buttons[3].pressed = false
+  stepVR()
   start()
   leftPad.gamepad.axes[3] = -1
   source.gamepad.axes[2] = 1

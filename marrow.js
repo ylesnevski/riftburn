@@ -9,9 +9,9 @@ export function refillProgress(progress, vr) {
 }
 
 // The crown, rear pips and drum all use the same fractional star charge.
-export function starCharge(ammo, refill, index) {
-  const rounds = ammo + (magazineSize - ammo) * refill
-  return MathUtils.clamp(rounds / roundsPerStar - index, 0, 1)
+export function starCharge(ammo, refill, index, capacity = magazineSize) {
+  const rounds = ammo + (capacity - ammo) * refill
+  return MathUtils.clamp(rounds * chambers / capacity - index, 0, 1)
 }
 
 // Keep the chamber on the drum and its matching rear indicator in sync.

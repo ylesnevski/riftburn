@@ -57,12 +57,12 @@ export function createEnemyEffects(scene, halo) {
   })
   let nextWave = 0
 
-  function vaseBurst(origin, radius) {
+  function vaseBurst(origin, radius, ground = 0) {
     bursts.play('Eclipse', origin)
     const wave = waves[nextWave++ % waves.length]
     wave.age = 0
     wave.radius = radius
-    wave.ring.position.set(origin.x, 0.045, origin.z)
+    wave.ring.position.set(origin.x, ground + 0.045, origin.z)
     wave.ring.visible = true
     wave.glow.position.copy(origin)
     wave.glow.position.y += 0.35
@@ -349,6 +349,7 @@ export function createEnemyEffects(scene, halo) {
   }
 
   function reset() {
+    nextWave = 0
     for (const arc of arcs) arc.owner = null
     lightning.visible = false
     bursts.reset()

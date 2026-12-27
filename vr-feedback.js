@@ -101,7 +101,7 @@ export function createVrFeedback(rig) {
   }
   hide()
 
-  function update(eye, orientation, { dt, audio, haptic, hp, damage, healTime, gained, reloadHintTime, wave, waveAt, reduced }) {
+  function update(eye, orientation, { dt, audio, haptic, hp, damage, healTime, gained, reloadHintTime, pickupTime, wave, waveAt, reduced }) {
     const flash = reduced ? 0.24 : 0.65
     const hit = flash * T.MathUtils.smoothstep(damage, 0.3, 0.78)
     const recovery = flash * T.MathUtils.smoothstep(healTime, 0.55, 1.1)
@@ -117,6 +117,8 @@ export function createVrFeedback(rig) {
     else health.mesh.visible = false
     if (reloadHintTime > 0) {
       prompt.show(eye, orientation, 'POINT UP TO RELOAD', '#ffdc88', reloadHintTime)
+    } else if (pickupTime > 0) {
+      prompt.show(eye, orientation, 'BREACHER · CLICK STICK TO SWAP', '#70ffff', pickupTime)
     } else if (waveAt) {
       const seconds = (waveAt - performance.now()) / 1000
       prompt.show(eye, orientation, 'WAVE ' + wave + ' IN ' + Math.ceil(seconds) + 's', '#ffdc88', seconds)

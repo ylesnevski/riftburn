@@ -151,7 +151,7 @@ export function createCrown(canvas) {
 
   let previous, changedAt = 0, previousMode, lastPaint = -Infinity
   document.fonts.load('400 40px Anton').then(() => { previous = null })
-  return function paint({message, mode, hp, wave, kills, ammo, reload, heal, damage, countdown, vr}) {
+  return function paint({message, mode, hp, wave, kills, ammo, capacity = magazineSize, reload, heal, damage, countdown, vr}) {
     const now = performance.now() / 1000
     if (mode !== previousMode) {
       changedAt = now
@@ -235,12 +235,12 @@ export function createCrown(canvas) {
     text('WAVE '+wave+'/3',448,131,36,173)
     text('KILLS '+kills,751,131,36,178)
     for(let i=0;i<chambers;i++) {
-      const charge = starCharge(ammo, reload, i)
+      const charge = starCharge(ammo, reload, i, capacity)
       const x = 895+i*24
       if (charge) glow(x,131,21,'#00cbdb77')
       gem(x,131,9,21,charge,true)
     }
-    text(ammo+'/'+magazineSize,1062,131,34,84,ammo?'#fff2dc':'#ff8555')
+    text(ammo+'/'+capacity,1062,131,34,84,ammo?'#fff2dc':'#ff8555')
     return true
   }
 }

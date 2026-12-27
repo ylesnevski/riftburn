@@ -49,6 +49,7 @@ export function readController(source) {
     x: stick?.x ?? axes.at(-2) ?? 0,
     y: stick?.y ?? axes.at(-1) ?? 0,
     grip: (pad.getButtonValue?.('xr-standard-squeeze') ?? buttons[1]?.value) > 0.45,
+    swap: !!buttons[3]?.pressed,
     jump: !!buttons[4]?.pressed,
     settings: !!buttons[5]?.pressed,
     fire: (pad.getButtonValue?.('xr-standard-trigger') ?? buttons[0]?.value) > 0.35,

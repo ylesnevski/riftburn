@@ -33,7 +33,7 @@ kit.used = false
 assert.equal(collect(kit, kit, 82), 100)
 
 // Read the JSON chunk of each binary glTF to check its embedded materials.
-for (const name of ['Kiln', 'Volt', 'Imp', 'Warden', 'Aid', 'Vase']) {
+for (const name of ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase']) {
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
   let mapped = 0
@@ -66,7 +66,9 @@ const source = {
     axes: [0, 0, 1, -1],
   },
 }
-console.log(readController(source))
+source.gamepad.buttons[3].pressed = true
+assert.equal(readController(source).swap, true)
+source.gamepad.buttons[3].pressed = false
 assert(motion(readController(source)).side > 0)
 source.gamepad.buttons[1].value = 1
 source.gamepad.buttons[0].value = 1

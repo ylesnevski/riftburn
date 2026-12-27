@@ -83,6 +83,7 @@ export function createTouchControls(root, menu) {
     }
     if (pointer.moved) return
     if (pointer.action === 'look' || pointer.free) taps.add('fire')
+    if (pointer.action === 'swap') taps.add('swap')
     if (pointer.action === 'menu') menu()
   }
   function reset() {
@@ -99,6 +100,7 @@ export function createTouchControls(root, menu) {
       x, y, yaw: curve(aim[0]), pitch: curve(aim[1]), swipeX, swipeY,
       fire: active.has('fire') || taps.has('fire'),
       jump: active.has('jump') || taps.has('jump'),
+      swap: taps.has('swap'),
       reload: taps.has('reload')
     }
     swipeX = swipeY = 0

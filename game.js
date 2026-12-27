@@ -17,6 +17,7 @@ import { createBasin } from './basin.js'
 import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
+import { createBreacher, createGrenade, grenadeCapacity, grenadeInterval } from './breacher.js'
 import './style.css'
 
 // Renderer and player rig
@@ -154,8 +155,8 @@ const files = import.meta.glob('./assets/*.glb', {
   import: 'default',
   eager: true,
 })
-const [level, gun, imp, warden, aid, vaseModel] = await Promise.all(
-  ['Kiln', 'Volt', 'Imp', 'Warden', 'Aid', 'Vase'].map(
+const [level, gun, launcher, imp, warden, aid, vaseModel] = await Promise.all(
+  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase'].map(
     async (name) => (await loader.loadAsync(files['./assets/' + name + '.glb'])).scene
   )
 ).catch((e) => {
@@ -166,7 +167,7 @@ const walls = createWalls(scene, level)
 const basin = createBasin(scene)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-for (const model of [level, gun, imp, warden, aid, vaseModel])
+for (const model of [level, gun, launcher, imp, warden, aid, vaseModel])
   model.traverse((mesh) => {
     if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true
     if (mesh.isMesh && (model === level || model === vaseModel))
@@ -180,14 +181,14 @@ const physics = createPhysics(scene, vaseModel, gun, vaseBlast)
 const aim = new T.Group(),
   hero = warden.clone()
 rig.add(aim)
-aim.add(gun)
+aim.add(gun, launcher)
 aim.visible = false
 hero.position.set(1.6, 2, -1)
 hero.rotation.set(0.08, -0.42, -0.14)
 hero.scale.setScalar(1.85)
 scene.add(level, hero)
 const gate = createGate(scene, clouds)
-const switchArena = createArenas(scene, level, [gun, imp, warden, aid, vaseModel])
+const switchArena = createArenas(scene, level, [gun, launcher, imp, warden, aid, vaseModel])
 let arenaIndex = 0
 
 // Lamp halos
@@ -356,7 +357,7 @@ function ui(message, mode = 'info', countdown = 0) {
   }
   if (vr && mode === 'playing') return
   const changed = paintCrown({
-    message, mode, hp, wave, kills, ammo, reload: refillProgress(reloadTime / reloadSeconds(), vr),
+    message, mode, hp, wave, kills, ammo, capacity: capacity(), reload: refillProgress(reloadTime / reloadSeconds(), vr),
     heal: healTime, damage, countdown, vr
   })
   if (changed && vr) texture.needsUpdate = true
@@ -411,9 +412,52 @@ function emptyClick() {
 const animateMarrow = createMarrow(gun)
 const pistolHud = createPistolHud(gun, rig)
 halo(gun.getObjectByName('Spark'), 0, 0, 0, 0.11, 0x00eaff)
+const breacher = createBreacher(launcher, scene, basin, halo)
+let unlocked = false
+let launching = false
+let stowed = grenadeCapacity
+let stowedCooldown = 0
+let pickupTime = 0
+let swapHeld = false
+let waitForRelease = false
+
+function capacity() {
+  return launching ? grenadeCapacity : magazineSize
+}
+
+function equip(next) {
+  launching = next
+  launcher.visible = next
+  gun.visible = !next
+  const { dial } = pistolHud
+  if (next) launcher.add(dial)
+  else gun.add(dial)
+  dial.position.set(0, next ? 0 : 0.016, next ? 0.096 : 0.091)
+  dial.scale.setScalar(next ? 1.42 : 1)
+  core.position.z = flare.position.z = next ? -0.5 : -0.417
+  pulseRing.position.z = next ? -0.52 : -0.445
+  reloadTime = reloadHintTime = cool = 0
+  dryClickPending = raisedAfterReload = reloadRequested = false
+  $('swap').hidden = !unlocked
+  muzzle(0)
+}
+
+function switchWeapon(next = !launching) {
+  if (!unlocked || (state !== 'playing' && state !== 'exit') || next === launching) return
+  const previousAmmo = ammo
+  const previousCooldown = cool
+  ammo = stowed
+  stowed = previousAmmo
+  equip(next)
+  cool = stowedCooldown
+  stowedCooldown = Math.max(0, previousCooldown)
+  waitForRelease = held || mouse
+  mechanism(230, 790, 0.14)
+}
+
 const shotInterval = 0.145
 function reloadSeconds() {
-  return vr ? 0.45 : 0.9
+  return vr ? 0.45 : launching ? 1.4 : 0.9
 }
 
 const reloadAngle = Math.sin(T.MathUtils.degToRad(50))
@@ -453,13 +497,14 @@ function clear() {
   for (const a of [enemies, shots, bolts]) {
     for (const obj of a) {
       scene.remove(obj)
+      if (obj.grenade) grenadePool.push(obj)
       if (obj.shadowDisk) scene.remove(obj.shadowDisk)
     }
     a.length = 0
   }
   dot.visible = false
   muzzle(0)
-  damage = cool = 0
+  damage = cool = stowedCooldown = 0
   gun.position.z = 0
   if (state !== 'playing') for (const k of kits) scene.remove(k.group)
 }
@@ -485,7 +530,7 @@ function showStats() {
   const reloadHint = vr ? 'POINT UP TO RELOAD' : mobile ? 'TAP RELOAD' : 'PRESS R TO RELOAD'
   const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
   const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
-  const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${magazineSize}`
+  const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${capacity()}`
   ui(hint ? stats + '\n' + hint : stats, 'playing', waveAt ? remaining : 0)
 }
 
@@ -560,7 +605,7 @@ function applyScreenView() {
   viewScale = Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / Math.tan(T.MathUtils.degToRad(36))
 }
 
-function start(local, orientation, index = 0) {
+function start(local, orientation, index = 0, continuing = false) {
   turnVr(0, prefs.turn, 0)
   healthCue = null
   pistolHud.hide()
@@ -582,9 +627,15 @@ function start(local, orientation, index = 0) {
   camera.rotation.set(0, 0, 0, 'YXZ')
   head.set(0, local?.y ?? 1.65, 7)
   healTime = 0
-  ammo = magazineSize
-  reloadTime = 0
-  animateMarrow(0, 0, ammo, 0, 0, vr)
+  unlocked = continuing && unlocked
+  equip(unlocked && launching)
+  pickupTime = 0
+  waitForRelease = swapHeld = false
+  ammo = capacity()
+  stowed = launching ? magazineSize : grenadeCapacity
+  breacher.pickup.visible = false
+  if (!unlocked) breacher.place(index)
+  animateMarrow(0, 0, magazineSize, 0, 0, vr)
   reloadRequested = false
   dryClickPending = raisedAfterReload = false
   hp = 100
@@ -605,6 +656,9 @@ function start(local, orientation, index = 0) {
 }
 
 function menu() {
+  unlocked = false
+  equip(false)
+  breacher.pickup.visible = false
   pauseDialog.close()
   vrSettings.mesh.visible = false
   releaseTrigger = false
@@ -760,6 +814,11 @@ window.onkeydown = (e) => {
     return
   }
   if (pauseDialog.open) return
+  if (!vr && !mobile && !e.repeat) {
+    if (e.code === 'KeyQ') switchWeapon()
+    if (e.code === 'Digit1') switchWeapon(false)
+    if (e.code === 'Digit2') switchWeapon(true)
+  }
   keys.add(e.code)
   if (!vr && state === 'playing' && e.code === 'KeyR' && !e.repeat) reloadRequested = true
   if (e.code === 'Escape' && !vr) menu()
@@ -805,7 +864,7 @@ if (!headsetBrowser && !coarse.matches) {
   if (!supported) $('status').textContent = 'For VR, open in Quest Browser over HTTPS or localhost.'
   $('layout').textContent = 'DESKTOP'
   $('controls').textContent =
-    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   M  Pause   /   Esc  Menu'
+    'WASD or Mouse 5/6  Move   /   Left click  Fire   /   Right click or Space  Jump   /   R  Reload   /   Q  Swap   /   M  Pause   /   Esc  Menu'
 }
 if (coarse.matches && !headsetBrowser) {
   $('layout').textContent = 'MOBILE'
@@ -914,11 +973,11 @@ const boltSpeed = 24
 const relative = new V(), offset = new V()
 // Sweep against the solid core and claws, ignoring the transparent glow.
 // For a moving bolt, subtract the fireball's motion per meter of bolt travel.
-function fireballHit(origin, dir, range, moving = false) {
+function fireballHit(origin, dir, range, moving = false, speed = boltSpeed) {
   let nearest
   for (const shot of shots) {
     relative.copy(dir)
-    if (moving) relative.addScaledVector(shot.userData.velocity, -1 / boltSpeed)
+    if (moving) relative.addScaledVector(shot.userData.velocity, -1 / speed)
     offset.subVectors(shot.position, origin)
     const radius = shot.name === 'Blood Bloom' ? 0.32 : 0.27
     const a = relative.lengthSq()
@@ -937,7 +996,7 @@ function fireballHit(origin, dir, range, moving = false) {
 // The dot marks the first surface along the aim ray. A moving target may
 // leave the line of fire before the projectile reaches it.
 function sight() {
-  barrel.set(0, 0, -0.36).applyMatrix4(aim.matrixWorld)
+  barrel.set(0, 0, launching ? -0.47 : -0.36).applyMatrix4(aim.matrixWorld)
   if (vr) aim.getWorldDirection(direction).negate()
   else camera.getWorldDirection(direction)
   const origin = vr ? barrel : head
@@ -957,11 +1016,67 @@ function sight() {
 // Player projectiles
 const { bolt: plasma, predator: orb, bloom: eye } = createProjectiles(halo)
 const boltPool = []
+const grenade = createGrenade(halo)
+const grenadePool = []
+
+function launchGrenade() {
+  const shot = grenadePool.pop() ?? grenade.clone()
+  shot.grenade = true
+  shot.velocity ??= new V()
+  shot.travel ??= new V()
+  // A long barrel can protrude through cover at point-blank range.
+  const path = shot.travel.subVectors(barrel, head)
+  const reach = path.length()
+  path.normalize()
+  shot.remaining = 3
+  shot.position.copy(head)
+  cool = grenadeInterval
+  sound(112, 0.32, 0.14)
+  if (sweepGrenade(shot, path, reach, Infinity)) {
+    grenadePool.push(shot)
+    return
+  }
+  shot.velocity.copy(direction).multiplyScalar(22)
+  bolts.push(shot)
+  scene.add(shot)
+}
+
+function advanceGrenade(shot, dt) {
+  // Sweep the chord of this frame's arc, including half the gravity step.
+  shot.travel.copy(shot.velocity)
+  shot.travel.y -= 4.9 * dt
+  shot.velocity.y -= 9.8 * dt
+  const speed = shot.travel.length()
+  const dir = shot.travel.normalize()
+  shot.remaining -= dt
+  shot.quaternion.setFromUnitVectors(back, dir)
+  return sweepGrenade(shot, dir, speed * dt, speed)
+}
+
+function sweepGrenade(shot, dir, step, speed) {
+  const wall = traceWall(shot.position, dir, step)
+  const hit = movingHit(shot.position, dir, wall?.distance ?? step)
+  const limit = hit?.distance ?? wall?.distance ?? step
+  const intercept = fireballHit(shot.position, dir, limit, true, speed)
+  shot.position.addScaledVector(dir, intercept?.distance ?? limit)
+  shot.scale.setScalar(vr ? T.MathUtils.smoothstep(head.distanceTo(shot.position), 0.95, 1.8) : 1)
+  if (!intercept && !hit && !wall && shot.remaining > 0) return false
+  if (intercept) interceptFireball(intercept, speed)
+  else if (hit) {
+    let obj = hit.object
+    while (obj.parent !== scene) obj = obj.parent
+    physics.strike(obj, hit.point, dir)
+  }
+  sound(86, 0.62, 0.19)
+  explode(shot.position, 6, 4.5)
+  return true
+}
 
 function fire() {
   ammo--
   if (vr && !ammo) reloadHintTime = 2
   dryClickPending = ammo === 0
+  if (launching) return launchGrenade()
   cool = shotInterval
   sound(290, 0.14)
   const bolt = boltPool.pop() ?? plasma.clone()
@@ -1000,7 +1115,7 @@ function updateMagazine(dt, trigger, pressed, haptic) {
     dryClickPending = false
   }
 
-  if (reloading && ammo < magazineSize) {
+  if (reloading && ammo < capacity()) {
     if (!reloadTime) {
       mechanism(520, 160, 0.09)
       mechanism(180, 1300, 0.34, 0.055)
@@ -1008,7 +1123,7 @@ function updateMagazine(dt, trigger, pressed, haptic) {
     reloadTime += dt
     if (reloadTime >= reloadSeconds()) {
       reloadHintTime = 0
-      ammo = magazineSize
+      ammo = capacity()
       reloadTime = 0
       raisedAfterReload = vr
       vibrate(haptic, 'reload')
@@ -1026,11 +1141,35 @@ function updateMagazine(dt, trigger, pressed, haptic) {
   return true
 }
 
+function interceptFireball(intercept, speed) {
+  const { shot, distance } = intercept
+  shot.position.addScaledVector(shot.userData.velocity, distance / speed)
+  scene.remove(shot)
+  shots.splice(shots.indexOf(shot), 1)
+  const owner = enemies.includes(shot.owner) ? shot.owner : null
+  enemyEffects.fireballBurst(shot.position, owner)
+  sound(155, 0.45, 0.1)
+  sound(920, 0.16, 0.04)
+  // Other shots can outlive their shooter. Never score a second kill.
+  if (owner) {
+    const incoming = new V().subVectors(owner.position, shot.position).normalize()
+    hitEnemy(owner, owner.userData.hp, owner.position.clone(), incoming)
+  }
+}
+
 // Sweep the entire distance traveled this frame to catch thin targets.
 // Iterate backwards so removing a spent bolt leaves the remaining indices valid.
 function advanceBolts(dt) {
   for (let i = bolts.length - 1; i >= 0; i--) {
     const bolt = bolts[i]
+    if (bolt.grenade) {
+      if (advanceGrenade(bolt, dt)) {
+        scene.remove(bolt)
+        bolts.splice(i, 1)
+        grenadePool.push(bolt)
+      }
+      continue
+    }
     const step = Math.min(bolt.remaining, dt * boltSpeed)
     const hit = movingHit(bolt.position, bolt.travel, step)
     const intercept = fireballHit(bolt.position, bolt.travel, hit?.distance ?? step, true)
@@ -1042,19 +1181,7 @@ function advanceBolts(dt) {
       vr ? T.MathUtils.smoothstep(head.distanceTo(bolt.position), 0.95, 1.8) : 1
     )
     if (intercept) {
-      const { shot, distance } = intercept
-      shot.position.addScaledVector(shot.userData.velocity, distance / boltSpeed)
-      scene.remove(shot)
-      shots.splice(shots.indexOf(shot), 1)
-      const owner = enemies.includes(shot.owner) ? shot.owner : null
-      enemyEffects.fireballBurst(shot.position, owner)
-      sound(155, 0.45, 0.1)
-      sound(920, 0.16, 0.04)
-      // Other shots can outlive their shooter. Never score a second kill.
-      if (owner) {
-        const incoming = new V().subVectors(owner.position, shot.position).normalize()
-        hitEnemy(owner, owner.userData.hp, owner.position.clone(), incoming)
-      }
+      interceptFireball(intercept, boltSpeed)
     } else if (hit) {
       let obj = hit.object
       while (obj.parent !== scene) obj = obj.parent
@@ -1094,6 +1221,10 @@ function vaseBlast(origin) {
   sound(1580, 0.33, 0.035)
   sound(2690, 0.48, 0.018)
 
+  explode(origin, 2, enemyBlastRadius)
+}
+
+function explode(origin, strength, radius) {
   // Match the Havok player capsule center, including jump height.
   const playerCenter = new V(head.x, rig.position.y + 0.82, head.z)
   const loss = blastDamage(playerCenter.distanceTo(origin), 30)
@@ -1104,15 +1235,15 @@ function vaseBlast(origin) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const enemy = enemies[i]
     const outward = enemy.position.clone().sub(origin)
-    const amount = blastDamage(outward.length(), 2, enemyBlastRadius)
+    const amount = blastDamage(outward.length(), strength, radius)
     if (!amount) continue
     hits++
     outward.normalize()
     const point = enemy.position.clone().addScaledVector(outward, -0.4)
     hitEnemy(enemy, amount, point, outward)
   }
-  walls.blast(origin, enemyBlastRadius)
-  enemyEffects.vaseBurst(origin, enemyBlastRadius)
+  walls.blast(origin, radius)
+  enemyEffects.vaseBurst(origin, radius, basin.elevation(origin.x, origin.z))
   blastNotice = hits === 1 ? 'BLAST • 1 ENEMY HIT' : 'BLAST • ' + hits + ' ENEMIES HIT'
   blastUntil = performance.now() + 1800
 }
@@ -1321,6 +1452,24 @@ function update(dt, t, frame) {
       jump: keys.has('Space') || keys.has('Mouse2'),
     }
   }
+  pickupTime = Math.max(0, pickupTime - dt)
+  if ((state === 'playing' || state === 'exit') && breacher.nearby(head, t)) {
+    unlocked = true
+    breacher.pickup.visible = false
+    switchWeapon(true)
+    blastNotice = 'BREACHER  ·  ' + (mobile ? 'TAP SWAP' : 'Q TO SWITCH')
+    blastUntil = performance.now() + 3000
+    sound(880, 0.4)
+    if (vr) {
+      pickupTime = 3
+      vibrate(controls.haptic, 'reload')
+    }
+  } else if (controls.swap && !swapHeld) switchWeapon()
+  swapHeld = vr && !!controls.swap
+  if (waitForRelease) {
+    waitForRelease = controls.fire
+    controls.fire = false
+  }
   if (!vr) {
     aim.visible = true
     const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
@@ -1328,17 +1477,23 @@ function update(dt, t, frame) {
     // forward at narrow FOVs or bringing it up to the eye at wide ones.
     const depth = T.MathUtils.clamp(0.425 / viewScale, 0.36, 0.58)
     const framing = viewScale * depth / 0.425
-    aim.position.set(offsetX * framing, -0.175 * framing, -depth).applyQuaternion(q).add(local)
+    if (launching) {
+      const x = Math.min(0.278, camera.aspect * 0.2)
+      aim.position.set(x * framing, -0.126 * framing, -depth * 1.2)
+    } else aim.position.set(offsetX * framing, -0.175 * framing, -depth)
+    aim.position.applyQuaternion(q).add(local)
     aim.quaternion
       .copy(q)
-      .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.12, 0.12, 0)))
+      .multiply(new T.Quaternion().setFromEuler(launching
+        ? new T.Euler(0.115, Math.min(0.39, camera.aspect * 0.28) * framing, -0.18, 'YXZ')
+        : new T.Euler(0.12, 0.12, 0)))
   }
 
   // Require a fresh trigger press so holding fire cannot restart a finished run.
   const pressed = controls.fire && !held
   held = controls.fire
   if (state === 'over' && pressed && performance.now() >= retryAt) {
-    start(vr ? local : undefined, q, hp > 0 ? 0 : arenaIndex)
+    start(vr ? local : undefined, q, hp > 0 ? 0 : arenaIndex, hp <= 0)
     return
   }
 
@@ -1368,11 +1523,12 @@ function update(dt, t, frame) {
 
   // Keep movement and Havok active after the match, but stop combat.
   if (state === 'exit' && gate.update(dt, head, reducedMotion.matches)) {
-    start(vr ? local : undefined, q, 1)
+    start(vr ? local : undefined, q, 1, true)
     return
   }
   if (state === 'over' || state === 'exit') {
-    animateMarrow(dt, t, ammo, 0, 0, vr)
+    if (launching) breacher.animate(ammo, 0, 0, vr, true)
+    else animateMarrow(dt, t, ammo, 0, 0, vr)
     ui(result, hp > 0 ? 'win' : 'loss')
     return
   }
@@ -1386,18 +1542,21 @@ function update(dt, t, frame) {
 
   // Weapon cooldown, recoil and damage feedback
   cool -= dt
+  stowedCooldown = Math.max(0, stowedCooldown - dt)
   damage = Math.max(0, damage - dt)
   const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic)
-  animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
+  if (launching) breacher.animate(ammo, reloadTime / reloadSeconds(), cool, vr, reducedMotion.matches)
+  else animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
   if (vr) {
     flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
     const distance = flash.position.distanceTo(head)
     const intensity = firing ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
     muzzle(T.MathUtils.damp(flash.intensity, intensity, 12, dt))
-    gun.position.z = Math.max(0, cool) * 0.045
+    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.045
   } else {
-    muzzle(Math.max(0, (cool - 0.045) / 0.1) ** 2)
-    gun.position.z = Math.max(0, cool) * 0.24
+    const interval = launching ? grenadeInterval : shotInterval
+    muzzle(Math.max(0, 1 - (interval - cool) / 0.1) ** 2)
+    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.24
   }
   combat(dt, t)
   // Use the current controller even for blast damage and the final hit.
@@ -1408,7 +1567,7 @@ function update(dt, t, frame) {
   if (vr && state === 'playing') {
     pistolHud.update(aim, local, hp, wave, kills, prefs.hand)
     feedback.update(local, q, {
-      dt, audio, haptic: controls.haptic, hp, damage, healTime, gained,
+      dt, audio, pickupTime, haptic: controls.haptic, hp, damage, healTime, gained,
       reloadHintTime: reloadTime ? 0 : reloadHintTime,
       wave, waveAt, reduced: reducedMotion.matches
     })
