@@ -51,9 +51,11 @@ In level one, go through the open arch on the left and look beside Breacher’s 
 | Mobile | Jump | Push the Move stick forward or back and steer left or right | Tap View beside Pause |
 | Quest | A or X | Use the left stick, or the gun-hand stick in one-controller mode | Hold the gun-hand grip and tap A or X |
 
-Desktop and mobile start in third person. Use the mouse or Aim stick to look around the rover. Tap **Swap** on mobile to change weapons in this view once you have Breacher. Quest starts in first person and keeps your headset orientation in both views. The game remembers your choice between rides until you reload the page. Stepping out always returns you to first person.
+Desktop and mobile start in third person. Use the mouse or Aim stick to look around the rover. Quest starts in first person. Switching to third person centers the rover in the direction you’re facing. You can then turn your head to look around freely. To recenter, switch to the cockpit and back. The game remembers your choice between rides until you reload the page. Stepping out always returns you to first person.
 
-You can pivot in place. Release the movement controls to brake. Aim and fire as usual while seated. On mobile and Quest the boarding prompt takes priority over jumping. The Skipper stays outside the arena, so park and step out to return through an arch. Restarting level one parks it beside the original pickup spot.
+Boarding equips **Corona**, the plasma gun on the right side of the cockpit. Aim with the mouse, the Aim stick or your gun controller. Hold left click, Fire or the trigger for continuous fire. The cyan dot follows the barrel to the edge of its forward arc. Turn the Skipper to reach targets farther to either side. Corona needs no reload. Stepping out restores your handheld weapon and its remaining ammunition.
+
+You can pivot in place. Release the movement controls to brake. On mobile and Quest the boarding prompt takes priority over jumping. The Skipper stays outside the arena, so park and step out to return through an arch. Restarting level one parks it beside the original pickup spot.
 
 ## Settings
 
@@ -110,6 +112,8 @@ The six source files in art were generated with Blender 5.3. To regenerate, run 
 ## Surface maps
 
 Run `blender -b --factory-startup --python-exit-code 1 -P art/skipper.py` with Blender 5.3 to rebuild `art/Skipper.blend` and `assets/Skipper.glb`. Back up manual edits first. The model faces Blender +Y. Preserve the active Enamel color layer, the FrontLeft, FrontRight, RearLeft and RearRight pivots, and their matching Tire and Fender children. Each pivot’s height sets the rolling radius. Keep the Yoke origin at the base of the steering column so it can lower when boarding. The script combines the fixed chassis parts only for export.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/corona.py` in Blender 5.3 to rebuild `art/Corona.blend` and `assets/Corona.glb`. The gun uses Skipper coordinates. Keep CoronaClamp, CoronaYaw, CoronaBarrel and CoronaMuzzle in parent-to-child order so aiming and shot origin follow the model.
 
 Run `blender -b --factory-startup --python-exit-code 1 -P art/vesper.py` to regenerate the standing model in `art/Vesper.blend` and `art/Vesper.glb`. Both poses share the same source. Rebuild Skipper after changing Vesper to update the seated model in the game. Keep VesperCPU parented to Driver and Saddle separate so the backrest can retract. Driver and VesperCPU are hidden in the parked Blender scene. Select them in the Outliner and unhide them to inspect the seated pose.
 

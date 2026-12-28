@@ -12,6 +12,21 @@ export function createSkipper(scene, basin, hint, root) {
   const halfWidth = bounds.max.x
   const halfLength = Math.max(bounds.max.z, -bounds.min.z)
   const yoke = root.getObjectByName('Yoke')
+  const swivel = root.getObjectByName('CoronaYaw')
+  const cannon = root.getObjectByName('CoronaBarrel')
+  const muzzle = root.getObjectByName('CoronaMuzzle')
+  const sight = new T.Vector3()
+
+  function pointCorona(target, origin, direction) {
+    // Work in chassis space so the traverse follows banked terrain.
+    swivel.parent.worldToLocal(sight.copy(target))
+    const { x, y, z } = sight
+    swivel.rotation.y = T.MathUtils.clamp(Math.atan2(-x, -z), -1.1, 1.1)
+    cannon.rotation.x = T.MathUtils.clamp(Math.atan2(y, Math.hypot(x, z)), -0.19, 0.95)
+    muzzle.getWorldPosition(origin)
+    muzzle.getWorldDirection(direction).negate()
+  }
+
   scene.add(root)
   const position = root.position, seat = new T.Vector3()
   const candidate = new T.Vector3(), seatOrigin = new T.Vector3()
@@ -84,6 +99,7 @@ export function createSkipper(scene, basin, hint, root) {
   function reset(visible) {
     root.visible = visible
     seated = false
+    swivel.rotation.y = cannon.rotation.x = 0
     yoke.rotation.x = 0
     speed = 0
     prompt(false)
@@ -127,6 +143,7 @@ export function createSkipper(scene, basin, hint, root) {
       if (basin.blocks(candidate, 0.28)) continue
       head.copy(candidate)
       seated = false
+      swivel.rotation.y = cannon.rotation.x = 0
       yoke.rotation.x = 0
       return
     }
@@ -149,5 +166,5 @@ export function createSkipper(scene, basin, hint, root) {
     head.copy(local).sub(seatOrigin).applyQuaternion(rig.quaternion).add(seat)
   }
 
-  return { root, seat, reset, nearby, blocks, prompt, toggle, drive, get seated() { return seated } }
+  return { root, seat, reset, nearby, blocks, prompt, toggle, drive, pointCorona, get seated() { return seated } }
 }

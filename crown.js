@@ -151,7 +151,7 @@ export function createCrown(canvas) {
 
   let previous, changedAt = 0, previousMode, lastPaint = -Infinity
   document.fonts.load('400 40px Anton').then(() => { previous = null })
-  return function paint({message, mode, hp, wave, kills, ammo, capacity = magazineSize, reload, heal, damage, countdown, vr}) {
+  return function paint({message, mode, hp, wave, kills, mounted, ammo, capacity = magazineSize, reload, heal, damage, countdown, vr}) {
     const now = performance.now() / 1000
     if (mode !== previousMode) {
       changedAt = now
@@ -160,7 +160,7 @@ export function createCrown(canvas) {
     const age = now-changedAt
     const end = mode === 'win' || mode === 'loss'
     const motion = reduced.matches ? 0 : vr ? .45 : 1
-    const key = [message,mode,wave,kills,ammo,hp,!!reload,!!heal,!!damage,vr].join('|')
+    const key = [message,mode,wave,kills,mounted,ammo,hp,!!reload,!!heal,!!damage,vr].join('|')
     const animated = end ? motion && age < 1.6 :
       mode === 'playing' && (reload || heal || damage || (motion && (hp <= 25 || countdown)))
     if (key === previous && (!animated || now-lastPaint < 1/(vr?20:36))) return false
@@ -234,6 +234,10 @@ export function createCrown(canvas) {
     }
     text('WAVE '+wave+'/3',448,131,36,173)
     text('KILLS '+kills,751,131,36,178)
+    if (mounted) {
+      text('CORONA  ∞',995,131,34,205,'#6dfbff')
+      return true
+    }
     for(let i=0;i<chambers;i++) {
       const charge = starCharge(ammo, reload, i, capacity)
       const x = 895+i*24

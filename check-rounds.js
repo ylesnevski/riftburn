@@ -80,9 +80,40 @@ async function exerciseRounds() {
     }
   }, scene, false)
   check(rig.position.equals(seatRig) && camera.rotation.x === -0.07, 'restore simulation pose after render')
+  const tip = rover.getObjectByName('CoronaMuzzle')
+  const mount = rover.getObjectByName('CoronaYaw')
+  check(mount.parent.position.x > 0, 'Corona clamped on driver right')
+  swapKey('KeyQ')
+  mouse = true
+  tick()
+  check(bolts.length === 1 && !bolts[0].grenade && launching && ammo === 6 && stowed === 12,
+    'Corona replaces Breacher without spending hand ammo')
+  const coronaShot = bolts[0]
+  check(coronaShot.travel.distanceTo(tip.getWorldDirection(new V()).negate()) < 1e-5 &&
+    coronaShot.position.clone().addScaledVector(coronaShot.travel, -coronaShot.distanceFlown)
+      .distanceTo(tip.getWorldPosition(new V())) < 1e-5, 'plasma launches along actual muzzle')
+  tick()
+  check(bolts.length === 1, 'mounted fire rate limited')
+  const dummy = imp.clone()
+  dummy.userData = { hp: 4 }
+  dummy.position.copy(coronaShot.position).addScaledVector(coronaShot.travel, 1.4)
+  scene.add(dummy)
+  enemies.push(dummy)
+  dummy.updateMatrixWorld(true)
+  advanceBolts(0.05)
+  advanceBolts(0.05)
+  check(dummy.userData.hp === 3 && !bolts.length, 'Corona damages the first target once')
+  enemies.pop()
+  scene.remove(dummy)
+  camera.rotation.y = -1.5
+  tick()
+  check(Math.abs(mount.rotation.y + 1.1) < 1e-5, 'side aim stops at forward arc')
+  camera.rotation.y = 0
   swapKey('KeyC')
   tick()
-  check(!drivingView.active && aim.visible && !rover.getObjectByName('Driver') &&
+  check(coronaCooldown > 0 && ammo === 6, 'held fire continues through view switch')
+  mouse = false
+  check(!drivingView.active && !aim.visible && !rover.getObjectByName('Driver') &&
     head.distanceTo(seatedHead) < 1e-6, 'cockpit view keeps seat and removes driver')
   check(!rover.getObjectByName('VesperCPU') && saddle.scale.y === 1, 'no floating chip in the cockpit')
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', repeat: true }))
@@ -112,6 +143,7 @@ async function exerciseRounds() {
     !rover.getObjectByName('RearLeft').rotation.y, 'steer right with front hubs')
   ride()
   check(!drivingView.active && !drivingView.offset.length() && aim.visible, 'exit restores walking camera')
+  check(launching && ammo === 6 && stowed === 12 && !mount.rotation.y, 'dismount restores loadout and parks mount')
   check(!skipper.seated && !yoke.rotation.x && !basin.blocks(head, 0.28) && !skipper.blocks(head, 0.28) &&
     Math.abs(rig.position.y - basin.elevation(head.x, head.z)) < 1e-6, 'safe dismount')
   ride()
@@ -737,6 +769,60 @@ async function exerciseRounds() {
     getPose: space => ({ transform: space === leftPad.targetRaySpace ? leftPose : gunPose }),
   }
   const stepVR = () => update(0.02, 1, dualFrame)
+  // The tracking space's -Z need not be the direction the player faces.
+  // Project the rover through both tracked eyes during the render pass.
+  function checkChaseEyes(local) {
+    const eye = new T.PerspectiveCamera(88, 1, 0.035, 150)
+    const focus = rover.position.clone()
+    focus.y += 1
+    drivingView.render({ render() {
+      for (const x of [-0.032, 0.032]) {
+        eye.position.set(x, 0, 0).applyQuaternion(headset).add(local)
+          .applyQuaternion(rig.quaternion).add(rig.position)
+        eye.quaternion.copy(rig.quaternion).multiply(headset)
+        eye.updateMatrixWorld()
+        const center = focus.clone().project(eye)
+        check(Math.abs(center.x) < 0.12 && Math.abs(center.y) < 0.55 && Math.abs(center.z) < 1,
+          'Skipper centered in each Quest eye at arbitrary tracking yaw')
+        for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
+          const hub = rover.getObjectByName(corner).getWorldPosition(new V()).project(eye)
+          check(Math.max(Math.abs(hub.x), Math.abs(hub.y), Math.abs(hub.z)) < 1, 'wheel in Quest view')
+        }
+      }
+    } }, scene, true)
+  }
+  const offCenter = new V(.72, 1.36, -.43)
+  const rotatedFrame = { ...frame, getViewerPose: () => ({
+    transform: { position: offCenter, orientation: headset }
+  }) }
+  const stepRotated = () => update(.02, 1, rotatedFrame)
+  function tapA(grip) {
+    source.gamepad.buttons[1].value = grip ? 1 : 0
+    source.gamepad.buttons[4].pressed = true
+    stepRotated()
+    source.gamepad.buttons[4].pressed = false
+    stepRotated()
+  }
+  for (const yaw of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
+    headset.setFromEuler(new T.Euler(-.09, yaw, .04, 'YXZ'))
+    start(offCenter, headset)
+    rig.position.copy(breacher.pickup.position).sub(offCenter.clone().applyQuaternion(rig.quaternion))
+    stepRotated()
+    tapA(false)
+    tapA(true)
+    check(drivingView.active, 'rotated Quest chase active')
+    checkChaseEyes(offCenter)
+    const beforeLook = drivingView.offset.clone()
+    headset.setFromAxisAngle(up, yaw + .6)
+    stepRotated()
+    check(drivingView.offset.distanceTo(beforeLook) < 1e-5, 'looking around does not orbit the camera')
+    tapA(true)
+    tapA(true)
+    checkChaseEyes(offCenter)
+    tapA(true)
+  }
+  source.gamepad.buttons[1].value = 0
+  headset.identity()
   start()
   rig.position.copy(breacher.pickup.position)
   stepVR()
@@ -751,6 +837,13 @@ async function exerciseRounds() {
   stepVR()
   stepVR()
   check(skipper.seated && drivingView.active && drivingView.offset.length() > 2, 'Quest grip and X change view once')
+  source.gamepad.buttons[0].value = 1
+  gunPose.orientation.setFromAxisAngle(up, -0.32)
+  stepVR()
+  check(!aim.visible && bolts.length === 1 && mount.rotation.y < -0.1 &&
+    barrel.distanceTo(tip.getWorldPosition(new V())) < 1e-5, 'Quest controller aims and fires Corona in chase')
+  source.gamepad.buttons[0].value = 0
+  gunPose.orientation.identity()
   const trackedRotation = camera.quaternion.clone()
   drivingView.render({ render() {
     check(camera.quaternion.equals(trackedRotation), 'chase keeps headset orientation')
@@ -1218,8 +1311,10 @@ async function exerciseRounds() {
     drivingView.render(renderer, scene, vr)
     return [launching, ammo, camera.rotation.x, camera.rotation.y]
   }
-  window.driveFrame = () => {
+  window.driveFrame = firing => {
     window.touchFrame()
+    if (firing) check(bolts.length === 1 && !bolts[0].grenade, 'mobile Fire launches plasma')
+    if (skipper.seated) check($('reload').hidden && !aim.visible, 'mobile mounted controls')
     return [skipper.seated, drivingView.active, launching, ammo]
   }
   window.weaponPoint = () => {
@@ -1284,11 +1379,11 @@ try {
     ['jump', [true, true, true, 6]],
     ['driveView', [true, false, true, 6]],
     ['driveView', [true, true, true, 6]],
-    ['driveSwap', [true, true, false, 12]],
-    ['jump', [false, false, false, 12]],
+    ['fire', [true, true, true, 6]],
+    ['jump', [false, false, true, 6]],
   ]) {
     await page.locator('#' + id).tap()
-    assert.deepEqual(await page.evaluate(() => window.driveFrame()), expected)
+    assert.deepEqual(await page.evaluate(firing => window.driveFrame(firing), id === 'fire'), expected)
   }
   assert(await page.locator('#driveView').isHidden())
   console.log(

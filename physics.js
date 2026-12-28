@@ -219,9 +219,10 @@ export function createPhysics(scene, model, gun, onShatter) {
   }
 
   // Refresh world matrices before the next aiming or projectile query.
-  function step(dt, t, head, height) {
+  function step(dt, t, head, height, handheld = true) {
     player.position.set(head.x, height + 0.82, head.z)
-    for (const part of pistol) {
+    if (!handheld) disablePistol()
+    else for (const part of pistol) {
       if (!part.hasComponent(PhysicsBody)) activate(part, Kinematic)
     }
     world.update(dt, t)

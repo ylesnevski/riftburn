@@ -33,9 +33,18 @@ kit.used = false
 assert.equal(collect(kit, kit, 82), 100)
 
 // Read the JSON chunk of each binary glTF to check its embedded materials.
-for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Aid', 'Vase', 'Skipper']) {
+for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Aid', 'Vase', 'Skipper', 'Corona']) {
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+  if (name === 'Corona') {
+    let node = doc.nodes.find(n => n.name === 'CoronaClamp')
+    for (const part of ['CoronaYaw', 'CoronaBarrel', 'CoronaMuzzle']) {
+      node = node.children.map(i => doc.nodes[i]).find(n => n.name === part)
+      assert(node, 'Missing ' + part)
+    }
+    assert(node.translation[2] < -0.8 && doc.materials.some(m => m.name === 'Corona plasma'))
+    continue
+  }
   if (name === 'Skipper') {
     const driver = doc.nodes.find(n => n.name === 'Driver')
     const chip = driver.children.map(i => doc.nodes[i]).find(n => n.name === 'VesperCPU')

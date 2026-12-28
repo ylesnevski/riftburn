@@ -8,7 +8,7 @@ export function createDrivingView(rover, rig, camera, traceWall) {
   pilot.removeFromParent()
   const offset = new T.Vector3(), origin = new T.Vector3(), arm = new T.Vector3()
   const saved = new T.Vector3(), probe = new T.Vector3(), right = new T.Vector3()
-  let pitch = 0, distance = 0
+  let pitch = 0, distance = 0, headsetYaw = 0
   let screenChase = true, headsetChase = false, active = false
 
   function setActive(value) {
@@ -30,11 +30,20 @@ export function createDrivingView(rover, rig, camera, traceWall) {
     setActive(seated && (vr ? headsetChase : screenChase))
   }
 
-  function update(seat, dt, vr) {
+  function update(seat, dt, vr, orientation) {
     if (!active) return
-    // Orbit with mouse/touch aim. Head motion in XR stays local to the rig.
-    const yaw = rig.rotation.y + (vr ? 0 : camera.rotation.y)
-    const angle = vr ? 0.26 : T.MathUtils.clamp(0.27 - camera.rotation.x, 0.08, 1.42)
+    // The rig cancels the local headset heading on boarding. Capture that
+    // heading once on chase entry so the boom points behind the viewer,
+    // while subsequent physical head turns remain free to look around.
+    if (vr && distance === 0) {
+      arm.set(0, 0, 1).applyQuaternion(orientation)
+      if (Math.hypot(arm.x, arm.z) < 0.001) {
+        right.set(1, 0, 0).applyQuaternion(orientation)
+        headsetYaw = Math.atan2(-right.z, right.x)
+      } else headsetYaw = Math.atan2(arm.x, arm.z)
+    }
+    const yaw = rig.rotation.y + (vr ? headsetYaw : camera.rotation.y)
+    const angle = vr ? 0.19 : T.MathUtils.clamp(0.27 - camera.rotation.x, 0.08, 1.42)
     pitch = -angle
     arm.set(Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle))
     right.set(Math.cos(yaw), 0, -Math.sin(yaw))

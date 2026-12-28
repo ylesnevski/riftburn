@@ -158,8 +158,8 @@ const files = import.meta.glob('./assets/*.glb', {
   import: 'default',
   eager: true,
 })
-const [level, gun, launcher, imp, warden, aid, vaseModel, shells, rover] = await Promise.all(
-  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase', 'Grenades', 'Skipper'].map(
+const [level, gun, launcher, imp, warden, aid, vaseModel, shells, rover, corona] = await Promise.all(
+  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase', 'Grenades', 'Skipper', 'Corona'].map(
     async (name) => (await loader.loadAsync(files['./assets/' + name + '.glb'])).scene
   )
 ).catch((e) => {
@@ -168,6 +168,7 @@ const [level, gun, launcher, imp, warden, aid, vaseModel, shells, rover] = await
 })
 const walls = createWalls(scene, level)
 const basin = createBasin(scene)
+rover.add(corona)
 const skipper = createSkipper(scene, basin, $('ride'), rover)
 const drivingView = createDrivingView(rover, rig, camera, traceWall)
 const scorches = createScorches(scene, walls)
@@ -296,6 +297,8 @@ function pickups(dt, t) {
 // Keep light counts stable across menu, VR tracking loss and each shot.
 const flash = new T.PointLight(0x56eaff, 0, 5.5)
 scene.add(flash)
+const coronaFlare = halo(scene, 0, 0, 0, 0.32, 0x37eeff)
+coronaFlare.visible = false
 const flare = halo(aim, 0, 0, -0.415, 0.28, 0x40eaff)
 const core = new T.Mesh(
   new T.OctahedronGeometry(1),
@@ -313,6 +316,7 @@ pulseRing.position.z = -.445
 aim.add(pulseRing)
 
 function muzzle(intensity) {
+  coronaFlare.visible = false
   if (vr) {
     // Keep near-field geometry dark. A steady downrange light replaces
     // the per-shot strobe when the trigger is held.
@@ -363,7 +367,7 @@ function ui(message, mode = 'info', countdown = 0) {
   }
   if (vr && mode === 'playing') return
   const changed = paintCrown({
-    message, mode, hp, wave, kills, ammo, capacity: capacity(), reload: refillProgress(reloadTime / reloadSeconds(), vr),
+    message, mode, hp, wave, kills, mounted: skipper.seated, ammo, capacity: capacity(), reload: refillProgress(reloadTime / reloadSeconds(), vr),
     heal: healTime, damage, countdown, vr
   })
   if (changed && vr) texture.needsUpdate = true
@@ -450,7 +454,7 @@ function equip(next) {
 }
 
 function switchWeapon(next = !launching) {
-  if (!unlocked || (state !== 'playing' && state !== 'exit') || next === launching) return
+  if (skipper.seated || !unlocked || (state !== 'playing' && state !== 'exit') || next === launching) return
   const previousAmmo = ammo
   const previousCooldown = cool
   ammo = stowed
@@ -463,6 +467,8 @@ function switchWeapon(next = !launching) {
   return true
 }
 
+const coronaInterval = 0.1
+let coronaCooldown = 0
 const shotInterval = 0.145
 function reloadSeconds() {
   return vr ? 0.45 : launching ? 1.4 : 0.9
@@ -514,7 +520,7 @@ function clear() {
   }
   dot.visible = false
   muzzle(0)
-  damage = cool = stowedCooldown = 0
+  damage = cool = stowedCooldown = coronaCooldown = 0
   gun.position.z = 0
   if (state !== 'playing') for (const k of kits) scene.remove(k.group)
 }
@@ -537,12 +543,12 @@ function showStats() {
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
-  const message = mobile && drivingView.active && notice.startsWith('BREACHER')
-    ? 'BREACHER  ·  TAP SWAP TO SWITCH' : notice
   const reloadHint = vr ? 'POINT UP TO RELOAD' : mobile ? 'TAP RELOAD' : 'PRESS R TO RELOAD'
   const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
-  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : message || intro
-  const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${capacity()}`
+  const hint = skipper.seated ? (notice.startsWith('BREACHER') ? '' : notice)
+    : reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
+  const supply = skipper.seated ? 'CORONA ∞' : 'AMMO ' + ammo + '/' + capacity()
+  const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  ${supply}`
   ui(hint ? stats + '\n' + hint : stats, 'playing', waveAt ? remaining : 0)
 }
 
@@ -632,7 +638,7 @@ function applyScreenView() {
 function selectDrivingView(toggle = false) {
   drivingView.select(skipper.seated, vr, toggle)
   $('driveView').hidden = !mobile || !skipper.seated || state === 'over'
-  $('driveSwap').hidden = $('driveView').hidden || !drivingView.active || !unlocked
+  $('reload').hidden = skipper.seated
   viewRequested = false
 }
 
@@ -1064,18 +1070,20 @@ function aimPoint(origin) {
 // The dot marks the first surface along the aim ray. A moving target may
 // leave the line of fire before the projectile reaches it.
 function sight() {
-  barrel.set(0, 0, launching ? -0.47 : -0.36).applyMatrix4(aim.matrixWorld)
   if (vr) aim.getWorldDirection(direction).negate()
   else camera.getWorldDirection(direction)
-  if (vr && drivingView.active) {
-    // Sight through the tracked controller, then check the actual line of
-    // fire from the vehicle so the elevated view cannot bypass cover.
-    aimPoint(viewOrigin.copy(barrel).add(drivingView.offset))
-    if (relative.subVectors(target, barrel).dot(direction) > 0) direction.copy(relative).normalize()
+  if (skipper.seated) {
+    // Converge on the pilot's sightline, then trace again from the real
+    // muzzle. Cover and the mount's stops determine the final aiming dot.
+    if (vr) aim.getWorldPosition(viewOrigin).add(drivingView.offset)
+    aimPoint(vr ? viewOrigin : head)
+    skipper.pointCorona(target, barrel, direction)
+    aimPoint(barrel)
+  } else {
+    barrel.set(0, 0, launching ? -0.47 : -0.36).applyMatrix4(aim.matrixWorld)
+    aimPoint(vr ? barrel : head)
+    if (!vr) direction.subVectors(target, barrel).normalize()
   }
-  aimPoint(vr ? barrel : head)
-  // Desktop shots converge from the screen gun to the center of the view.
-  if (!vr) direction.subVectors(target, barrel).normalize()
   viewOrigin.copy(head).add(drivingView.offset)
   const distance = viewOrigin.distanceTo(target)
   dot.visible = !vr || distance > 0.65
@@ -1152,6 +1160,10 @@ function fire() {
   if (launching) return launchGrenade()
   cool = shotInterval
   sound(290, 0.14)
+  launchBolt()
+}
+
+function launchBolt() {
   const bolt = boltPool.pop() ?? plasma.clone()
   bolt.position.copy(barrel)
   bolt.distanceFlown = 0
@@ -1159,7 +1171,7 @@ function fire() {
   bolt.travel ??= new V()
   bolt.travel.copy(direction)
   // Static geometry is tested once. Only moving targets need per-frame checks.
-  bolt.remaining = vr ? wallDistance : wallHit(barrel, direction)
+  bolt.remaining = vr || skipper.seated ? wallDistance : wallHit(barrel, direction)
   bolt.bay = wallBay
   bolt.normal ??= new V()
   bolt.normal.copy(wallNormal)
@@ -1173,7 +1185,7 @@ const back = new V(0, 0, -1)
 function updateMagazine(dt, trigger, pressed, haptic, atHolster) {
   reloadHintTime = Math.max(0, reloadHintTime - dt)
   const raised = vr && !atHolster &&
-    (drivingView.active ? -aim.getWorldDirection(relative).y : direction.y) >= reloadAngle
+    direction.y >= reloadAngle
   const reloading = vr
     ? raised && (!trigger || !ammo || reloadTime > 0)
     : reloadRequested || reloadTime > 0
@@ -1213,6 +1225,25 @@ function updateMagazine(dt, trigger, pressed, haptic, atHolster) {
     vibrate(haptic, 'shot')
   }
   return true
+}
+
+function updateCorona(dt, trigger, haptic) {
+  reloadRequested = false
+  if (trigger && coronaCooldown <= 0) {
+    launchBolt()
+    coronaCooldown += coronaInterval
+    vibrate(haptic, 'shot')
+    mechanism(840, 135, 0.13)
+    sound(185, 0.12)
+  }
+  flash.position.copy(barrel).addScaledVector(direction, vr ? 0.65 : 0.08)
+  const strength = vr || reducedMotion.matches
+    ? T.MathUtils.damp(flash.intensity, trigger ? 1.4 : 0, 12, dt)
+    : Math.max(0, coronaCooldown - coronaInterval + 0.06) * 55
+  flash.intensity = strength * T.MathUtils.smoothstep(head.distanceTo(flash.position), 0.65, 1)
+  coronaFlare.visible = !vr && flash.intensity > 0.01
+  coronaFlare.position.copy(barrel)
+  coronaFlare.material.opacity = flash.intensity * 0.26
 }
 
 function interceptFireball(intercept, speed) {
@@ -1431,6 +1462,23 @@ function combat(dt, t) {
   showStats()
 }
 
+function updateHandheld(dt, t, controls, pressed) {
+  const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic, controls.atHolster)
+  if (launching) breacher.animate(ammo, reloadTime / reloadSeconds(), cool, vr, reducedMotion.matches)
+  else animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
+  if (vr) {
+    flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
+    const distance = flash.position.distanceTo(head)
+    const intensity = firing ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
+    muzzle(T.MathUtils.damp(flash.intensity, intensity, 12, dt))
+    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.045
+  } else {
+    const interval = launching ? grenadeInterval : shotInterval
+    muzzle(Math.max(0, 1 - (interval - cool) / 0.1) ** 2)
+    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.24
+  }
+}
+
 // Per-frame input and movement
 // Both control paths produce the same inputs and a local head pose.
 function update(dt, t, frame) {
@@ -1499,7 +1547,7 @@ function update(dt, t, frame) {
     }
     aim.position.copy(pose.transform.position)
     aim.quaternion.copy(pose.transform.orientation)
-    if (unlocked && (state === 'playing' || state === 'exit')) {
+    if (!skipper.seated && unlocked && (state === 'playing' || state === 'exit')) {
       const grip = source.gripSpace && frame.getPose(source.gripSpace, ref)
       controls.atHolster = holster.sample(controls, local, q, grip?.transform.position ?? aim.position)
     } else holster.reset()
@@ -1569,10 +1617,15 @@ function update(dt, t, frame) {
       q.copy(camera.quaternion)
     }
     skipper.toggle(head, rig, local, q)
+    reloadTime = reloadHintTime = pickupTime = 0
+    dryClickPending = raisedAfterReload = reloadRequested = false
+    waitForRelease = controls.fire
+    controls.fire = false
+    muzzle(0)
   }
   if (toggle || switchView || pickedUp) selectDrivingView(switchView)
+  aim.visible = !skipper.seated
   if (!vr) {
-    aim.visible = !drivingView.active
     if (drivingView.active) {
       camera.rotation.x = T.MathUtils.clamp(camera.rotation.x, -1.15, 0.19)
       q.copy(camera.quaternion)
@@ -1624,8 +1677,8 @@ function update(dt, t, frame) {
   const offset = local.clone().applyQuaternion(rig.quaternion)
   rig.position.copy(head).sub(offset)
   rig.updateMatrixWorld(true)
-  drivingView.update(skipper.seat, dt, vr)
-  physics.step(dt, t, head, rig.position.y)
+  drivingView.update(skipper.seat, dt, vr, q)
+  physics.step(dt, t, head, rig.position.y, !skipper.seated)
 
   // Keep movement and Havok active after the match, but stop combat.
   if (state === 'exit' && gate.update(dt, head, reducedMotion.matches)) {
@@ -1650,20 +1703,10 @@ function update(dt, t, frame) {
   cool -= dt
   stowedCooldown = Math.max(0, stowedCooldown - dt)
   damage = Math.max(0, damage - dt)
-  const firing = updateMagazine(dt, controls.fire, pressed, controls.haptic, controls.atHolster)
-  if (launching) breacher.animate(ammo, reloadTime / reloadSeconds(), cool, vr, reducedMotion.matches)
-  else animateMarrow(dt, t, ammo, reloadTime / reloadSeconds(), Math.max(0, cool / shotInterval), vr, mobile, camera.aspect)
-  if (vr) {
-    flash.position.set(0, 0, -1.3).applyMatrix4(aim.matrixWorld)
-    const distance = flash.position.distanceTo(head)
-    const intensity = firing ? 3 * T.MathUtils.smoothstep(distance, 0.9, 1.35) : 0
-    muzzle(T.MathUtils.damp(flash.intensity, intensity, 12, dt))
-    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.045
-  } else {
-    const interval = launching ? grenadeInterval : shotInterval
-    muzzle(Math.max(0, 1 - (interval - cool) / 0.1) ** 2)
-    gun.position.z = launching ? 0 : Math.max(0, cool) * 0.24
-  }
+  // Carry fractional frame time between pulses during continuous fire.
+  coronaCooldown = coronaCooldown > 0 ? coronaCooldown - dt : 0
+  if (skipper.seated) updateCorona(dt, controls.fire, controls.haptic)
+  else updateHandheld(dt, t, controls, pressed)
   combat(dt, t)
   // Use the current controller even for blast damage and the final hit.
   if (healthCue) {
