@@ -111,6 +111,7 @@ export function createTouchControls(root, menu, touchesWeapon) {
       return
     }
     if (pointer.moved) return
+    if (pointer.action === 'view' || pointer.action === 'swap') taps.add(pointer.action)
     if (pointer.action === 'look' || pointer.free) taps.add('fire')
     if (pointer.action === 'menu') menu()
   }
@@ -129,6 +130,7 @@ export function createTouchControls(root, menu, touchesWeapon) {
       fire: active.has('fire') || taps.has('fire'),
       jump: active.has('jump') || taps.has('jump'),
       swap: taps.has('swap'),
+      view: taps.has('view'),
       reload: taps.has('reload')
     }
     swipeX = swipeY = 0

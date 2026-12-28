@@ -67,6 +67,31 @@ async function exerciseRounds() {
   ride()
   const yoke = rover.getObjectByName('Yoke')
   check(skipper.seated && head.distanceTo(parking) < 1.6 && yoke.rotation.x > 0, 'enter cockpit and lower yoke')
+  const seatedHead = head.clone(), seatRig = rig.position.clone()
+  check(drivingView.active && !aim.visible && rover.getObjectByName('Driver'), 'desktop starts in chase view')
+  const saddle = rover.getObjectByName('Saddle')
+  const chip = rover.getObjectByName('VesperCPU')
+  const chipBounds = new T.Box3().setFromObject(chip)
+  check(chipBounds.getCenter(new V()).y > new T.Box3().setFromObject(saddle).max.y,
+    'Vesper processor clears the lowered seat')
+  drivingView.render({
+    render() {
+      check(rig.position.distanceTo(seatRig) > 3 && camera.rotation.x < -0.2, 'camera behind the seat')
+    }
+  }, scene, false)
+  check(rig.position.equals(seatRig) && camera.rotation.x === -0.07, 'restore simulation pose after render')
+  swapKey('KeyC')
+  tick()
+  check(!drivingView.active && aim.visible && !rover.getObjectByName('Driver') &&
+    head.distanceTo(seatedHead) < 1e-6, 'cockpit view keeps seat and removes driver')
+  check(!rover.getObjectByName('VesperCPU') && saddle.scale.y === 1, 'no floating chip in the cockpit')
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', repeat: true }))
+  tick()
+  check(!drivingView.active, 'held C cannot cycle views')
+  swapKey('KeyC')
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' }))
+  tick()
+  check(drivingView.active && drivingView.offset.length() > 3, 'switch back to chase')
   keys.add('KeyW')
   for (let i = 0; i < 50; i++) tick()
   keys.clear()
@@ -86,6 +111,7 @@ async function exerciseRounds() {
   check(rover.rotation.y < heading && rover.getObjectByName('FrontLeft').rotation.y < 0 &&
     !rover.getObjectByName('RearLeft').rotation.y, 'steer right with front hubs')
   ride()
+  check(!drivingView.active && !drivingView.offset.length() && aim.visible, 'exit restores walking camera')
   check(!skipper.seated && !yoke.rotation.x && !basin.blocks(head, 0.28) && !skipper.blocks(head, 0.28) &&
     Math.abs(rig.position.y - basin.elevation(head.x, head.z)) < 1e-6, 'safe dismount')
   ride()
@@ -717,7 +743,25 @@ async function exerciseRounds() {
   leftPad.gamepad.buttons[4].pressed = true
   stepVR()
   stepVR()
-  check(skipper.seated && !height, 'Quest X boards once without jumping')
+  check(skipper.seated && !height && !drivingView.active, 'Quest X boards once in cockpit')
+  leftPad.gamepad.buttons[4].pressed = false
+  stepVR()
+  source.gamepad.buttons[1].value = 1
+  leftPad.gamepad.buttons[4].pressed = true
+  stepVR()
+  stepVR()
+  check(skipper.seated && drivingView.active && drivingView.offset.length() > 2, 'Quest grip and X change view once')
+  const trackedRotation = camera.quaternion.clone()
+  drivingView.render({ render() {
+    check(camera.quaternion.equals(trackedRotation), 'chase keeps headset orientation')
+  } }, scene, true)
+  leftPad.gamepad.buttons[4].pressed = false
+  stepVR()
+  source.gamepad.buttons[4].pressed = true
+  update(0.02, 1, frame)
+  check(skipper.seated && !drivingView.active, 'one controller returns to cockpit with grip and A')
+  source.gamepad.buttons[4].pressed = false
+  source.gamepad.buttons[1].value = 0
   leftPad.gamepad.buttons[4].pressed = false
   leftPad.gamepad.axes[3] = -1
   for (let i = 0; i < 20; i++) stepVR()
@@ -1171,8 +1215,12 @@ async function exerciseRounds() {
   tick()
   window.touchFrame = () => {
     tick()
-    renderer.render(scene, camera)
+    drivingView.render(renderer, scene, vr)
     return [launching, ammo, camera.rotation.x, camera.rotation.y]
+  }
+  window.driveFrame = () => {
+    window.touchFrame()
+    return [skipper.seated, drivingView.active, launching, ammo]
   }
   window.weaponPoint = () => {
     for (let y = Math.ceil(innerHeight * .65); y < innerHeight - 55; y += 8)
@@ -1232,6 +1280,17 @@ try {
   assert.deepEqual(await flick(0, 54), [true, 6, 0, 0])
   const [launcher, rounds, , yaw] = await flick(60, 0)
   assert(launcher && rounds === 6 && yaw < 0, 'horizontal swipe on weapon still aims')
+  for (const [id, expected] of [
+    ['jump', [true, true, true, 6]],
+    ['driveView', [true, false, true, 6]],
+    ['driveView', [true, true, true, 6]],
+    ['driveSwap', [true, true, false, 12]],
+    ['jump', [false, false, false, 12]],
+  ]) {
+    await page.locator('#' + id).tap()
+    assert.deepEqual(await page.evaluate(() => window.driveFrame()), expected)
+  }
+  assert(await page.locator('#driveView').isHidden())
   console.log(
     'Shoulder and hip holsters, weapon swipes, gate crossing, both levels, magazine, VR reload, audio, health, Havok, shattering, aim, projectiles, jump, countdowns, kits and post-match movement passed'
   )

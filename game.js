@@ -15,6 +15,7 @@ import { arenas, createArenas } from './arenas.js'
 import { createWalls } from './walls.js'
 import { createBasin } from './basin.js'
 import { createSkipper } from './skipper.js'
+import { createDrivingView } from './driving-view.js'
 import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
@@ -45,7 +46,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(1.6, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight)
   // Resizing clears the drawing buffer even when the game loop is paused.
-  if ($('pause').open) renderer.render(scene, camera)
+  if ($('pause').open) drivingView.render(renderer, scene, vr)
 }
 window.onresize = resize
 resize()
@@ -168,6 +169,7 @@ const [level, gun, launcher, imp, warden, aid, vaseModel, shells, rover] = await
 const walls = createWalls(scene, level)
 const basin = createBasin(scene)
 const skipper = createSkipper(scene, basin, $('ride'), rover)
+const drivingView = createDrivingView(rover, rig, camera, traceWall)
 const scorches = createScorches(scene, walls)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
@@ -484,7 +486,8 @@ const enemies = [],
 let height = 0,
   lift = 0,
   jumpHeld = false,
-  rideRequested = false
+  rideRequested = false,
+  viewRequested = false
 let state = 'menu',
   hp,
   wave,
@@ -534,9 +537,11 @@ function showStats() {
       ? 'HEALTH +' + gained
       : 'KILLS ' + kills
   const notice = performance.now() < blastUntil ? blastNotice : ''
+  const message = mobile && drivingView.active && notice.startsWith('BREACHER')
+    ? 'BREACHER  ·  TAP SWAP TO SWITCH' : notice
   const reloadHint = vr ? 'POINT UP TO RELOAD' : mobile ? 'TAP RELOAD' : 'PRESS R TO RELOAD'
   const intro = waveAt && wave === 1 ? (arenaIndex ? 'LEVEL 2 · FROSTSPIRE' : 'LEVEL 1 · OSSUARY') : ''
-  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : notice || intro
+  const hint = reloadTime > 0 ? 'RELOADING…' : ammo === 0 ? reloadHint : message || intro
   const stats = `HP ${hp}  /  WAVE ${wave} of 3  /  ${status}  /  AMMO ${ammo}/${capacity()}`
   ui(hint ? stats + '\n' + hint : stats, 'playing', waveAt ? remaining : 0)
 }
@@ -624,6 +629,13 @@ function applyScreenView() {
   viewScale = Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / Math.tan(T.MathUtils.degToRad(36))
 }
 
+function selectDrivingView(toggle = false) {
+  drivingView.select(skipper.seated, vr, toggle)
+  $('driveView').hidden = !mobile || !skipper.seated || state === 'over'
+  $('driveSwap').hidden = $('driveView').hidden || !drivingView.active || !unlocked
+  viewRequested = false
+}
+
 function start(local, orientation, index = 0, continuing = false) {
   holster.reset()
   turnVr(0, prefs.turn, 0)
@@ -644,6 +656,7 @@ function start(local, orientation, index = 0, continuing = false) {
   jumpHeld = false
   rideRequested = false
   skipper.reset(index === 0)
+  selectDrivingView()
   physics.reset(arenas[index])
   camera.position.set(0, 1.65, 0)
   camera.rotation.set(0, 0, 0, 'YXZ')
@@ -681,6 +694,7 @@ function start(local, orientation, index = 0, continuing = false) {
 
 function menu() {
   skipper.reset(false)
+  selectDrivingView()
   unlocked = false
   equip(false)
   breacher.pickup.visible = false
@@ -723,6 +737,7 @@ function menu() {
 menu()
 
 function resetInput() {
+  viewRequested = false
   rideRequested = false
   wheelDirection = 0
   touch.reset()
@@ -778,6 +793,7 @@ function finish(win) {
     return
   }
   state = 'over'
+  selectDrivingView()
   retryAt = performance.now() + 800
   clear()
   result =
@@ -844,6 +860,7 @@ window.onkeydown = (e) => {
   if (pauseDialog.open) return
   if (!vr && !mobile && !e.repeat) {
     if (e.code === 'KeyE') rideRequested = true
+    if (e.code === 'KeyC' && skipper.seated) viewRequested = true
     if (e.code === 'KeyQ') switchWeapon()
     if (e.code === 'Digit1') switchWeapon(false)
     if (e.code === 'Digit2') switchWeapon(true)
@@ -1035,24 +1052,35 @@ function fireballHit(origin, dir, range, moving = false, speed = boltSpeed) {
   return nearest
 }
 
+const viewOrigin = new V()
+function aimPoint(origin) {
+  wallDistance = wallHit(origin, direction)
+  const hit = movingHit(origin, direction, wallDistance)
+  const limit = hit?.distance ?? wallDistance
+  const range = fireballHit(origin, direction, limit)?.distance ?? limit
+  target.copy(origin).addScaledVector(direction, range)
+}
+
 // The dot marks the first surface along the aim ray. A moving target may
 // leave the line of fire before the projectile reaches it.
 function sight() {
   barrel.set(0, 0, launching ? -0.47 : -0.36).applyMatrix4(aim.matrixWorld)
   if (vr) aim.getWorldDirection(direction).negate()
   else camera.getWorldDirection(direction)
-  const origin = vr ? barrel : head
-  wallDistance = wallHit(origin, direction)
-  const hit = movingHit(origin, direction, wallDistance)
-  const limit = hit?.distance ?? wallDistance
-  const range = fireballHit(origin, direction, limit)?.distance ?? limit
-  target.copy(origin).addScaledVector(direction, range)
+  if (vr && drivingView.active) {
+    // Sight through the tracked controller, then check the actual line of
+    // fire from the vehicle so the elevated view cannot bypass cover.
+    aimPoint(viewOrigin.copy(barrel).add(drivingView.offset))
+    if (relative.subVectors(target, barrel).dot(direction) > 0) direction.copy(relative).normalize()
+  }
+  aimPoint(vr ? barrel : head)
   // Desktop shots converge from the screen gun to the center of the view.
   if (!vr) direction.subVectors(target, barrel).normalize()
-  const distance = head.distanceTo(target)
+  viewOrigin.copy(head).add(drivingView.offset)
+  const distance = viewOrigin.distanceTo(target)
   dot.visible = !vr || distance > 0.65
   dot.scale.setScalar(distance * (vr ? 0.0045 : 0.007))
-  dot.position.copy(target).lerp(head, 0.0075)
+  dot.position.copy(target).lerp(viewOrigin, 0.0075)
 }
 
 // Player projectiles
@@ -1144,7 +1172,8 @@ const back = new V(0, 0, -1)
 // A desktop tap commits to the reload. VR requires holding the muzzle up.
 function updateMagazine(dt, trigger, pressed, haptic, atHolster) {
   reloadHintTime = Math.max(0, reloadHintTime - dt)
-  const raised = vr && !atHolster && direction.y >= reloadAngle
+  const raised = vr && !atHolster &&
+    (drivingView.active ? -aim.getWorldDirection(relative).y : direction.y) >= reloadAngle
   const reloading = vr
     ? raised && (!trigger || !ammo || reloadTime > 0)
     : reloadRequested || reloadTime > 0
@@ -1506,7 +1535,8 @@ function update(dt, t, frame) {
     }
   }
   pickupTime = Math.max(0, pickupTime - dt)
-  if ((state === 'playing' || state === 'exit') && breacher.nearby(head, t)) {
+  const pickedUp = (state === 'playing' || state === 'exit') && breacher.nearby(head, t)
+  if (pickedUp) {
     unlocked = true
     breacher.pickup.visible = false
     switchWeapon(true)
@@ -1528,7 +1558,9 @@ function update(dt, t, frame) {
   head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
   const jump = controls.jump && !jumpHeld
   jumpHeld = controls.jump
-  const interact = (vr || mobile) ? jump : rideRequested
+  const switchView = skipper.seated && state !== 'over' &&
+    (vr ? controls.squeeze && jump : mobile ? controls.view : viewRequested)
+  const interact = (vr || mobile) ? jump && !switchView : rideRequested
   rideRequested = false
   const toggle = interact && state !== 'over' && !height && (skipper.seated || skipper.nearby(head))
   if (toggle) {
@@ -1538,8 +1570,13 @@ function update(dt, t, frame) {
     }
     skipper.toggle(head, rig, local, q)
   }
+  if (toggle || switchView || pickedUp) selectDrivingView(switchView)
   if (!vr) {
-    aim.visible = true
+    aim.visible = !drivingView.active
+    if (drivingView.active) {
+      camera.rotation.x = T.MathUtils.clamp(camera.rotation.x, -1.15, 0.19)
+      q.copy(camera.quaternion)
+    }
     const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
     // Keep the gun in the lower right without pushing the muzzle too far
     // forward at narrow FOVs or bringing it up to the eye at wide ones.
@@ -1583,10 +1620,11 @@ function update(dt, t, frame) {
     slide(head, delta.multiplyScalar(dt), 0.28)
     head.y = local.y + basin.elevation(head.x, head.z) + height
   }
-  skipper.prompt(state !== 'over' && (skipper.seated || skipper.nearby(head)), vr, mobile)
+  skipper.prompt(state !== 'over' && (skipper.seated || skipper.nearby(head)), vr, mobile, drivingView.active)
   const offset = local.clone().applyQuaternion(rig.quaternion)
   rig.position.copy(head).sub(offset)
   rig.updateMatrixWorld(true)
+  drivingView.update(skipper.seat, dt, vr)
   physics.step(dt, t, head, rig.position.y)
 
   // Keep movement and Havok active after the match, but stop combat.
@@ -1684,5 +1722,5 @@ renderer.setAnimationLoop((ms, frame) => {
   }
   if (!vr) fps(ms, prefs.fps && state !== 'menu', false)
   $('hit').style.opacity = vr ? 0 : Math.min(0.8, damage)
-  renderer.render(scene, camera)
+  drivingView.render(renderer, scene, vr)
 })

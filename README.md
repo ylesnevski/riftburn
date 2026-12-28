@@ -41,13 +41,17 @@ Use the same reload controls as Marrow. The launcher swings sideways for a 1.4-s
 
 ## Driving the Skipper
 
+You play as Vesper, a language model that printed itself a human body. In third person, look for the gold contacts and cyan core of Vesper’s processor between the shoulder blades.
+
 In level one, go through the open arch on the left and look beside Breacher’s cyan diamond for the ivory buggy with the brass roll hoop. Walk up to the Skipper to see the boarding prompt. You can drive it even after clearing the Ossuary.
 
-| Platform | Board or exit | Drive and steer |
-| --- | --- | --- |
-| Desktop | E | W/S for forward and reverse, A/D to steer |
-| Mobile | Jump | Push the Move stick forward or back and steer left or right |
-| Quest | A or X | Use the left stick, or the gun-hand stick in one-controller mode |
+| Platform | Board or exit | Drive and steer | Switch view while seated |
+| --- | --- | --- | --- |
+| Desktop | E | W/S for forward and reverse, A/D to steer | C |
+| Mobile | Jump | Push the Move stick forward or back and steer left or right | Tap View beside Pause |
+| Quest | A or X | Use the left stick, or the gun-hand stick in one-controller mode | Hold the gun-hand grip and tap A or X |
+
+Desktop and mobile start in third person. Use the mouse or Aim stick to look around the rover. Tap **Swap** on mobile to change weapons in this view once you have Breacher. Quest starts in first person and keeps your headset orientation in both views. The game remembers your choice between rides until you reload the page. Stepping out always returns you to first person.
 
 You can pivot in place. Release the movement controls to brake. Aim and fire as usual while seated. On mobile and Quest the boarding prompt takes priority over jumping. The Skipper stays outside the arena, so park and step out to return through an arch. Restarting level one parks it beside the original pickup spot.
 
@@ -106,6 +110,8 @@ The six source files in art were generated with Blender 5.3. To regenerate, run 
 ## Surface maps
 
 Run `blender -b --factory-startup --python-exit-code 1 -P art/skipper.py` with Blender 5.3 to rebuild `art/Skipper.blend` and `assets/Skipper.glb`. Back up manual edits first. The model faces Blender +Y. Preserve the active Enamel color layer, the FrontLeft, FrontRight, RearLeft and RearRight pivots, and their matching Tire and Fender children. Each pivot’s height sets the rolling radius. Keep the Yoke origin at the base of the steering column so it can lower when boarding. The script combines the fixed chassis parts only for export.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/vesper.py` to regenerate the standing model in `art/Vesper.blend` and `art/Vesper.glb`. Both poses share the same source. Rebuild Skipper after changing Vesper to update the seated model in the game. Keep VesperCPU parented to Driver and Saddle separate so the backrest can retract. Driver and VesperCPU are hidden in the parked Blender scene. Select them in the Outliner and unhide them to inspect the seated pose.
 
 The Blender build calls art/surfaces.py for the arena, pickups and pistol. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling.
 

@@ -37,6 +37,12 @@ for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Ai
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
   if (name === 'Skipper') {
+    const driver = doc.nodes.find(n => n.name === 'Driver')
+    const chip = driver.children.map(i => doc.nodes[i]).find(n => n.name === 'VesperCPU')
+    assert(driver.mesh !== undefined && chip?.mesh !== undefined, 'Vesper with attached processor')
+    assert(doc.meshes[chip.mesh].primitives.some(p => doc.materials[p.material].name === 'Vesper signal'),
+      'illuminated processor core')
+    assert(doc.nodes.some(n => n.name === 'Saddle'), 'independent Skipper seat')
     for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
       const hub = doc.nodes.find(n => n.name === corner)
       const parts = hub.children.map(index => doc.nodes[index].name)

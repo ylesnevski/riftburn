@@ -13,7 +13,7 @@ export function createSkipper(scene, basin, hint, root) {
   const halfLength = Math.max(bounds.max.z, -bounds.min.z)
   const yoke = root.getObjectByName('Yoke')
   scene.add(root)
-  const position = root.position
+  const position = root.position, seat = new T.Vector3()
   const candidate = new T.Vector3(), seatOrigin = new T.Vector3()
   let seated = false, speed = 0, yaw = 0
 
@@ -26,12 +26,14 @@ export function createSkipper(scene, basin, hint, root) {
   map.colorSpace = T.SRGBColorSpace
   const sign = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }))
   scene.add(sign)
-  function prompt(near, vr, mobile) {
+  function prompt(near, vr, mobile, chase) {
     sign.visible = vr && near
     if (hint.hidden !== (vr || !near)) hint.hidden = vr || !near
     if (!near) return
     const action = seated ? 'Exit' : 'Drive'
-    const text = (vr ? 'A / X' : mobile ? 'Jump' : 'E') + '  ·  ' + action + ' Skipper'
+    const text = seated && vr ? 'A/X exit   ·   Grip + A/X view' :
+      (vr ? 'A / X' : mobile ? 'Jump' : 'E') + '  ·  ' + action + ' Skipper' +
+      (seated && !mobile ? '     /     C  ·  View' : '')
     if (hint.textContent !== text) {
       hint.textContent = text
       ctx.fillStyle = '#211821'
@@ -39,14 +41,19 @@ export function createSkipper(scene, basin, hint, root) {
       ctx.fillStyle = '#ffe4a0'
       ctx.font = 'bold 42px sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText(text, 256, 51)
+      ctx.fillText(text, 256, 51, 484)
       map.needsUpdate = true
     }
     if (sign.visible) {
-      const width = seated ? 0.45 : 1.45
+      const width = chase ? 2 : seated ? 0.45 : 1.45
       sign.scale.set(width, width * 72 / 512, 1)
-      sign.position.set(0, seated ? 1.16 : 1.96, seated ? -0.8 : 0)
-        .applyQuaternion(root.quaternion).add(position)
+      if (chase) {
+        sign.position.copy(position)
+        sign.position.y += 2.25
+      } else {
+        sign.position.set(0, seated ? 1.16 : 1.96, seated ? -0.8 : 0)
+          .applyQuaternion(root.quaternion).add(position)
+      }
     }
   }
 
@@ -138,9 +145,9 @@ export function createSkipper(scene, basin, hint, root) {
         basin.blocks(candidate, 1.9)) speed = 0
     else position.copy(candidate)
     if (speed || turn || wheels[0].hub.rotation.y) settle(speed * dt, steer)
-    candidate.set(0, 1.55, 0.32).applyQuaternion(root.quaternion).add(position)
-    head.copy(local).sub(seatOrigin).applyQuaternion(rig.quaternion).add(candidate)
+    seat.set(0, 1.55, 0.32).applyQuaternion(root.quaternion).add(position)
+    head.copy(local).sub(seatOrigin).applyQuaternion(rig.quaternion).add(seat)
   }
 
-  return { root, reset, nearby, blocks, prompt, toggle, drive, get seated() { return seated } }
+  return { root, seat, reset, nearby, blocks, prompt, toggle, drive, get seated() { return seated } }
 }
