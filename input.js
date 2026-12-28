@@ -134,9 +134,9 @@ function dead(v) {
 }
 
 // Grip redirects horizontal input to yaw. Cap diagonal movement at 3.7 m/s.
-export function motion({ x, y, grip }) {
+export function motion({ x, y, grip }, speed = 3.7) {
   const strafe = grip ? 0 : dead(x),
     forward = -dead(y)
-  const scale = 3.7 / Math.max(1, Math.hypot(strafe, forward))
+  const scale = speed / Math.max(1, Math.hypot(strafe, forward))
   return { side: strafe * scale, advance: forward * scale, turn: grip ? -dead(x) * 1.65 : 0 }
 }

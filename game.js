@@ -14,6 +14,7 @@ import { createVrFeedback } from './vr-feedback.js'
 import { arenas, createArenas } from './arenas.js'
 import { createWalls } from './walls.js'
 import { createBasin } from './basin.js'
+import { createSkipper } from './skipper.js'
 import { createGate } from './gate.js'
 import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
@@ -156,8 +157,8 @@ const files = import.meta.glob('./assets/*.glb', {
   import: 'default',
   eager: true,
 })
-const [level, gun, launcher, imp, warden, aid, vaseModel, shells] = await Promise.all(
-  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase', 'Grenades'].map(
+const [level, gun, launcher, imp, warden, aid, vaseModel, shells, rover] = await Promise.all(
+  ['Kiln', 'Volt', 'Breacher', 'Imp', 'Warden', 'Aid', 'Vase', 'Grenades', 'Skipper'].map(
     async (name) => (await loader.loadAsync(files['./assets/' + name + '.glb'])).scene
   )
 ).catch((e) => {
@@ -166,10 +167,11 @@ const [level, gun, launcher, imp, warden, aid, vaseModel, shells] = await Promis
 })
 const walls = createWalls(scene, level)
 const basin = createBasin(scene)
+const skipper = createSkipper(scene, basin, $('ride'), rover)
 const scorches = createScorches(scene, walls)
 // Preserve etched detail on surfaces viewed at an oblique angle.
 const filtering = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-for (const model of [level, gun, launcher, imp, warden, aid, vaseModel])
+for (const model of [level, gun, launcher, imp, warden, aid, vaseModel, rover])
   model.traverse((mesh) => {
     if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true
     if (mesh.isMesh && (model === level || model === vaseModel))
@@ -481,7 +483,8 @@ const enemies = [],
   keys = new Set()
 let height = 0,
   lift = 0,
-  jumpHeld = false
+  jumpHeld = false,
+  rideRequested = false
 let state = 'menu',
   hp,
   wave,
@@ -639,6 +642,8 @@ function start(local, orientation, index = 0, continuing = false) {
   placeAtSpawn(local, orientation)
   height = lift = 0
   jumpHeld = false
+  rideRequested = false
+  skipper.reset(index === 0)
   physics.reset(arenas[index])
   camera.position.set(0, 1.65, 0)
   camera.rotation.set(0, 0, 0, 'YXZ')
@@ -675,6 +680,7 @@ function start(local, orientation, index = 0, continuing = false) {
 }
 
 function menu() {
+  skipper.reset(false)
   unlocked = false
   equip(false)
   breacher.pickup.visible = false
@@ -717,6 +723,7 @@ function menu() {
 menu()
 
 function resetInput() {
+  rideRequested = false
   wheelDirection = 0
   touch.reset()
   mouse = false
@@ -836,6 +843,7 @@ window.onkeydown = (e) => {
   }
   if (pauseDialog.open) return
   if (!vr && !mobile && !e.repeat) {
+    if (e.code === 'KeyE') rideRequested = true
     if (e.code === 'KeyQ') switchWeapon()
     if (e.code === 'Digit1') switchWeapon(false)
     if (e.code === 'Digit2') switchWeapon(true)
@@ -945,7 +953,7 @@ function slide(p, delta, r) {
     const prev = p[axis]
     p[axis] += delta[axis]
     const obstructed = p === head
-      ? inCover(p,r) || gate.blocks(p) || walls.blocks(p,r) || basin.blocks(p,r)
+      ? inCover(p,r) || gate.blocks(p) || walls.blocks(p,r) || basin.blocks(p,r) || skipper.blocks(p, r)
       : blocked(p,r)
     if (obstructed) p[axis] = prev
   }
@@ -979,7 +987,10 @@ function traceWall(origin, dir, range) {
   const nearest = panel ?? hit
   if (Math.max(Math.abs(origin.x),Math.abs(origin.z)) < 11 && nearest) return nearest
   ray.far = nearest?.distance ?? range
-  return ray.intersectObjects(basin.surfaces, false)[0] ?? nearest
+  const surface = ray.intersectObjects(basin.surfaces, false)[0] ?? nearest
+  if (!skipper.root.visible || skipper.seated) return surface
+  ray.far = surface?.distance ?? range
+  return ray.intersectObject(skipper.root)[0] ?? surface
 }
 
 function wallHit(origin, dir) {
@@ -1514,6 +1525,19 @@ function update(dt, t, frame) {
     waitForRelease = controls.fire
     controls.fire = false
   }
+  head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
+  const jump = controls.jump && !jumpHeld
+  jumpHeld = controls.jump
+  const interact = (vr || mobile) ? jump : rideRequested
+  rideRequested = false
+  const toggle = interact && state !== 'over' && !height && (skipper.seated || skipper.nearby(head))
+  if (toggle) {
+    if (!vr && !skipper.seated) {
+      camera.rotation.x = -0.07
+      q.copy(camera.quaternion)
+    }
+    skipper.toggle(head, rig, local, q)
+  }
   if (!vr) {
     aim.visible = true
     const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
@@ -1541,26 +1565,26 @@ function update(dt, t, frame) {
     return
   }
 
-  // Speeds are in meters per second and turning is in radians per second.
-  const { side, advance, turn } = motion(controls)
-  // Lift the whole rig, preserving room-scale head and controller offsets.
-  if (controls.jump && !jumpHeld && height === 0) lift = 4.2
-  jumpHeld = controls.jump
-  height = Math.max(0, height + lift * dt - 6 * dt * dt)
-  lift = height > 0 ? lift - 12 * dt : 0
-  // Rotate about the tracked head, even when standing off the room origin.
-  head.copy(local).applyQuaternion(rig.quaternion).add(rig.position)
-  rig.rotation.y += vr ? turnVr(controls.turnAxis, prefs.turn, dt) : turn * dt
+  // Use normalized stick travel for the throttle and steering.
+  const { side, advance, turn } = motion(controls, skipper.seated ? 1 : undefined)
+  const stopped = skipper.seated && state === 'over'
+  if (!stopped)
+    rig.rotation.y += vr ? turnVr(controls.turnAxis, prefs.turn, dt) : turn * dt
+  if (skipper.seated) {
+    skipper.drive(stopped ? 0 : dt, advance, stopped ? 0 : side, rig, local, head)
+  } else {
+    if (jump && !toggle && height === 0) lift = 4.2
+    height = Math.max(0, height + lift * dt - 6 * dt * dt)
+    lift = height > 0 ? lift - 12 * dt : 0
+    const forward = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
+    forward.y = 0
+    forward.normalize()
+    const delta = new V().crossVectors(forward, up).multiplyScalar(side).addScaledVector(forward, advance)
+    slide(head, delta.multiplyScalar(dt), 0.28)
+    head.y = local.y + basin.elevation(head.x, head.z) + height
+  }
+  skipper.prompt(state !== 'over' && (skipper.seated || skipper.nearby(head)), vr, mobile)
   const offset = local.clone().applyQuaternion(rig.quaternion)
-  const forward = new V(0, 0, -1).applyQuaternion(q).applyQuaternion(rig.quaternion)
-  forward.y = 0
-  forward.normalize()
-  const delta = new V()
-    .crossVectors(forward, up)
-    .multiplyScalar(side)
-    .addScaledVector(forward, advance)
-  slide(head, delta.multiplyScalar(dt), 0.28)
-  head.y = offset.y + basin.elevation(head.x, head.z) + height
   rig.position.copy(head).sub(offset)
   rig.updateMatrixWorld(true)
   physics.step(dt, t, head, rig.position.y)

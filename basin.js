@@ -74,6 +74,26 @@ export function createBasin(scene) {
   ground.computeVertexNormals()
   const map = dustMap(rand)
   const soil = new T.MeshLambertMaterial({vertexColors:true,map})
+  // The rover travels beyond the arena shadow camera. Project its contact
+  // shadow onto the actual crater triangles, even across a ridge.
+  const roverShadow = new T.Vector4(100, 100, 1, 0)
+  const wheelOffset = new T.Vector2()
+  soil.onBeforeCompile = shader => {
+    shader.uniforms.roverShadow = { value: roverShadow }
+    shader.uniforms.wheelOffset = { value: wheelOffset }
+    shader.vertexShader = 'varying vec2 groundXZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\ngroundXZ = position.xz;')
+    shader.fragmentShader = 'varying vec2 groundXZ; uniform vec4 roverShadow; uniform vec2 wheelOffset;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 d = groundXZ - roverShadow.xy;
+        vec2 axis = roverShadow.zw;
+        vec2 p = vec2(dot(d, axis), dot(d, vec2(-axis.y, axis.x)));
+        float shade = 0.58 * (1.0 - smoothstep(0.25, 1.87, length(p * vec2(1.23, 0.88))));
+        shade += 0.73 * (1.0 - smoothstep(0.1, 0.59, length(abs(p) - wheelOffset)));
+        diffuseColor.rgb *= 1.0 - shade;
+      `)
+  }
   const terrain = new T.Mesh(ground,soil)
   ground.computeBoundsTree()
   terrain.name = 'Caldera'
@@ -171,5 +191,5 @@ export function createBasin(scene) {
     return obstacles.some(o => (o.x-x)**2 + (o.z-z)**2 < (o.radius+radius)**2)
   }
 
-  return { show, elevation, blocks, surfaces: [terrain, rockSurface] }
+  return { show, elevation, blocks, roverShadow, wheelOffset, surfaces: [terrain, rockSurface] }
 }

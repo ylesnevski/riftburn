@@ -56,6 +56,11 @@ footer { position:absolute; bottom:2.6%; left:4%; right:4%; text-shadow:0 2px 4p
   font-size:clamp(12px,1.42vw,21px); letter-spacing:.03em }
 footer strong { color:#ffbb5c; letter-spacing:.14em; margin-right:1em }
 #hud,#hit { pointer-events:none }
+#ride {
+  position:absolute; top:max(6%,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  background:#211821e6; border-bottom:2px solid #e59a38; color:#ffe4a0; padding:6px 16px;
+  font:bold clamp(16px,2.4vh,24px) 'Barlow Condensed',sans-serif; white-space:nowrap;
+}
 #crown { position:absolute; width:min(62vw,110vh,1300px); bottom:1%; left:50%; transform:translateX(-50%) }
 #stats { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:pre }
 #hit { box-shadow:inset 0 0 12vw #ff2211; opacity:0 }
@@ -113,6 +118,7 @@ footer strong { color:#ffbb5c; letter-spacing:.14em; margin-right:1em }
 #touch #fire.pressed { background:#c24e23 }
 #touch #backMenu { left:10px; top:10px; width:44px; height:44px }
 body.touch #crown { top:4px; bottom:auto; width:min(66vw,96vh,900px) }
+body.touch #ride { top:auto; bottom:max(5%,env(safe-area-inset-bottom)); font-size:15px; padding:4px 8px }
 @media (orientation:portrait) {
   body.touch #crown { width:96vw; top:54px }
 }

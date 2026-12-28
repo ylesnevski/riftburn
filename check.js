@@ -33,9 +33,20 @@ kit.used = false
 assert.equal(collect(kit, kit, 82), 100)
 
 // Read the JSON chunk of each binary glTF to check its embedded materials.
-for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Aid', 'Vase']) {
+for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Aid', 'Vase', 'Skipper']) {
   const glb = readFileSync('assets/' + name + '.glb')
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+  if (name === 'Skipper') {
+    for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
+      const hub = doc.nodes.find(n => n.name === corner)
+      const parts = hub.children.map(index => doc.nodes[index].name)
+      assert(parts.includes(corner + 'Tire') && parts.includes(corner + 'Fender'))
+      assert(hub.translation[1] > 0 && (hub.translation[2] < 0) === corner.startsWith('Front'))
+    }
+    for (const mesh of doc.meshes)
+      assert(mesh.primitives.every(p => 'COLOR_0' in p.attributes), 'Skipper missing baked paint')
+    continue
+  }
   if (name === 'Grenades') assert.deepEqual(doc.nodes.map(node => node.name), ['Reliquary'])
   if (name === 'Breacher') {
     for (const hand of ['Support', 'TriggerHand']) {

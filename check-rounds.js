@@ -51,6 +51,49 @@ async function exerciseRounds() {
   }
   start()
   const swapKey = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+  const ride = () => {
+    swapKey('KeyE')
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' }))
+    tick()
+  }
+  const rover = skipper.root
+  const parking = rover.position.clone()
+  ride()
+  check(!skipper.seated && rover.visible && skipper.blocks(parking, 0.28), 'solid rover, no remote boarding')
+  rig.position.copy(breacher.pickup.position)
+  tick()
+  tick()
+  check(launching && !$('ride').hidden, 'Skipper beside the unobstructed Breacher')
+  ride()
+  const yoke = rover.getObjectByName('Yoke')
+  check(skipper.seated && head.distanceTo(parking) < 1.6 && yoke.rotation.x > 0, 'enter cockpit and lower yoke')
+  keys.add('KeyW')
+  for (let i = 0; i < 50; i++) tick()
+  keys.clear()
+  const stop = rover.position.clone()
+  check(rover.getObjectByName('FrontLeftTire').rotation.x < -10 &&
+    !rover.getObjectByName('FrontLeftFender').rotation.x, 'Skipper tire rolls inside fixed fender')
+  check(stop.distanceTo(parking) > 7 && stop.x < -14.1 && !basin.blocks(stop, 1.9),
+    'drive out of parking spot and stop outside arena')
+  keys.add('KeyS')
+  for (let i = 0; i < 10; i++) tick()
+  keys.clear()
+  check(rover.position.z < stop.z - 0.5, 'reverse')
+  const heading = rover.rotation.y
+  keys.add('KeyD')
+  tick()
+  keys.clear()
+  check(rover.rotation.y < heading && rover.getObjectByName('FrontLeft').rotation.y < 0 &&
+    !rover.getObjectByName('RearLeft').rotation.y, 'steer right with front hubs')
+  ride()
+  check(!skipper.seated && !yoke.rotation.x && !basin.blocks(head, 0.28) && !skipper.blocks(head, 0.28) &&
+    Math.abs(rig.position.y - basin.elevation(head.x, head.z)) < 1e-6, 'safe dismount')
+  ride()
+  check(skipper.seated, 'reboard parked rover')
+  start(undefined, undefined, 1)
+  check(!rover.visible && !skipper.seated && $('ride').hidden, 'no rover in Frostspire')
+  start()
+  check(rover.position.equals(parking), 'reset rover on restart')
   const scroll = (deltaY, options = {}) =>
     window.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true, ...options }))
   check(scroll(100), 'wheel ignored without Breacher')
@@ -668,6 +711,22 @@ async function exerciseRounds() {
     getPose: space => ({ transform: space === leftPad.targetRaySpace ? leftPose : gunPose }),
   }
   const stepVR = () => update(0.02, 1, dualFrame)
+  start()
+  rig.position.copy(breacher.pickup.position)
+  stepVR()
+  leftPad.gamepad.buttons[4].pressed = true
+  stepVR()
+  stepVR()
+  check(skipper.seated && !height, 'Quest X boards once without jumping')
+  leftPad.gamepad.buttons[4].pressed = false
+  leftPad.gamepad.axes[3] = -1
+  for (let i = 0; i < 20; i++) stepVR()
+  check(rover.position.distanceTo(parking) > 0.8, 'Quest left stick drives')
+  leftPad.gamepad.axes[3] = 0
+  source.gamepad.buttons[4].pressed = true
+  update(0.02, 1, frame)
+  check(!skipper.seated && !height, 'single-controller A dismounts')
+  source.gamepad.buttons[4].pressed = false
   start()
   rig.position.copy(breacher.pickup.position)
   stepVR()

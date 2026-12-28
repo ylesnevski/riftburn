@@ -39,6 +39,18 @@ Breacher holds six ivory Reliquary grenades. Each lit diamond represents one gre
 
 Use the same reload controls as Marrow. The launcher swings sideways for a 1.4-second reload on desktop and mobile unless reduced motion is enabled. In VR, point up for 0.45 seconds. Both weapons refill when you enter a level or retry.
 
+## Driving the Skipper
+
+In level one, go through the open arch on the left and look beside Breacher’s cyan diamond for the ivory buggy with the brass roll hoop. Walk up to the Skipper to see the boarding prompt. You can drive it even after clearing the Ossuary.
+
+| Platform | Board or exit | Drive and steer |
+| --- | --- | --- |
+| Desktop | E | W/S for forward and reverse, A/D to steer |
+| Mobile | Jump | Push the Move stick forward or back and steer left or right |
+| Quest | A or X | Use the left stick, or the gun-hand stick in one-controller mode |
+
+You can pivot in place. Release the movement controls to brake. Aim and fire as usual while seated. On mobile and Quest the boarding prompt takes priority over jumping. The Skipper stays outside the arena, so park and step out to return through an arch. Restarting level one parks it beside the original pickup spot.
+
 ## Settings
 
 Open **Settings** on the title screen or from the pause menu. On desktop and mobile, choose **Done** to return to the pause menu, then **Resume** to continue or **Quit to main menu** to end the run. Changes are saved in this browser when local storage is available. The **FPS counter** shows rendered frames per second during play. **God mode** prevents damage from enemies and explosions. Both are off by default.
@@ -92,6 +104,8 @@ Run `npm ci` after cloning or when the lockfile changes.
 The six source files in art were generated with Blender 5.3. To regenerate, run `blender -b --factory-startup --python-exit-code 1 -P art/build.py` from the project folder. This replaces the .blend files, assets/*.glb and cover.json. Preserve manual edits before regenerating. To use manual edits directly, export glTF Binary with +Y up to the corresponding GLB and rebuild. The pistol points along Blender +Y. Enemy faces point toward -Y. Keep cover.json in sync with column centers in Three.js X/Z coordinates.
 
 ## Surface maps
+
+Run `blender -b --factory-startup --python-exit-code 1 -P art/skipper.py` with Blender 5.3 to rebuild `art/Skipper.blend` and `assets/Skipper.glb`. Back up manual edits first. The model faces Blender +Y. Preserve the active Enamel color layer, the FrontLeft, FrontRight, RearLeft and RearRight pivots, and their matching Tire and Fender children. Each pivot’s height sets the rolling radius. Keep the Yoke origin at the base of the steering column so it can lower when boarding. The script combines the fixed chassis parts only for export.
 
 The Blender build calls art/surfaces.py for the arena, pickups and pistol. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling.
 
