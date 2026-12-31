@@ -135,6 +135,9 @@ body.touch #ride { top:auto; bottom:max(5%,env(safe-area-inset-bottom)); font-si
   letter-spacing:.08em; text-transform:uppercase; border-radius:6px
 }
 #options { position:absolute; z-index:1; top:14px; right:14px; display:flex; align-items:center; gap:9px }
+.games { position:absolute; top:14px; right:162px; z-index:1; padding:0 12px; line-height:44px;
+  color:#fff1d2; text-transform:uppercase; text-decoration:none; text-shadow:0 1px 5px #000; background:#140d12bf; border-radius:6px }
+@media (orientation:portrait) { .games { left:14px; right:auto } }
 #options svg { width:20px; stroke:currentColor; stroke-width:1.75; fill:none }
 #options::before,#options::after,#done::before,#done::after,#pause button::before,#pause button::after { display:none }
 #settings,#pause {

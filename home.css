@@ -1,0 +1,74 @@
+@import '@fontsource/anton/latin-400.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #100f10;
+  color: #fff5e3;
+  font: 600 18px 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+main { min-height: 100svh; display: grid; grid-template-rows: auto 1fr }
+h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4em;
+  margin: 0;
+  padding: clamp(14px, 3.4vh, 36px);
+  font-size: clamp(14px, 2vh, 19px);
+  letter-spacing: .24em;
+}
+h1::before, h1::after { content: ''; width: 7vw; height: 1px; background: #82705d }
+nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px }
+a {
+  --accent: #ffad68;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  padding: 3vh 0 10svh;
+  text-decoration: none;
+  color: inherit;
+}
+.art, a::before { position: absolute; inset: 0; z-index: -2; transition: transform .6s }
+a::before {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(transparent 27%, #120b1055 46%, #110c11ec 79%, #100f10);
+}
+.rift .art { background: url('./art/concepts/render0.png') 62% 25% / cover }
+.survey { --accent: #8de7df }
+.survey .art { background: url('./art/concepts/explorer-mission.png') 55% 0 / auto 200% }
+.genre { letter-spacing: .2em; font-size: clamp(13px, 1.3vw, 22px); text-shadow: 0 1px 5px #000 }
+strong { font: 400 min(10vw, 17svh)/1.2 Anton, sans-serif; margin: .1em 0 .28em; letter-spacing: .015em }
+.survey strong { transform: skew(-7deg) }
+.play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  color: #1b1411;
+  background: var(--accent);
+  min-height: 48px;
+  padding: 0 1.6em;
+  letter-spacing: .08em;
+  clip-path: polygon(0 0,100% 0,100% 75%,calc(100% - 12px) 100%,0 100%);
+}
+.play::after { content: '→'; font: 22px sans-serif }
+a:focus-visible { outline: 4px solid var(--accent); outline-offset: -5px }
+a:is(:hover,:focus-visible) .play { background: white }
+@media (prefers-reduced-motion: no-preference) {
+  a:is(:hover,:focus-visible) .art { transform: scale(1.045) }
+}
+@media (max-aspect-ratio: 1/1) {
+  nav { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr }
+  a { padding: 2rem 0 4svh }
+  strong { font-size: min(16vw, 10svh) }
+  .rift .art { background-position: 55% 35% }
+  .survey .art { background-size: max(100%, 150svh) auto }
+}

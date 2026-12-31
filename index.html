@@ -1,58 +1,29 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RIFTBURN • The Ossuary</title><link rel="icon" href="/mark.svg"></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Choose a game · Riftburn &amp; Explorer</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="./home.css">
+</head>
 <body>
-
-<main id="menu">
-<button id="options" aria-haspopup="dialog" disabled>
-  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h5m5 0h10M2 18h10m5 0h5"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="14.5" cy="18" r="2.5"/></svg>
-  Settings
-</button>
-<section>
-<div class="tag" id="tag">SECTOR 01 &nbsp; / &nbsp; THE OSSUARY</div>
-<h1 id="title"><img src="./art/ui/riftburn.png" alt="Riftburn"></h1>
-<p id="info">Clear two arenas. Seal the rift.</p>
-<div class="buttons"><button disabled id="play">LOADING</button><button disabled id="vr">CHECKING VR</button></div>
-<div id="status" role="status"></div>
-</section>
-<footer><strong id="layout">VR</strong><span id="controls">B or Y &nbsp; SETTINGS</span></footer>
-</main>
-<dialog id="pause" aria-labelledby="pauseTitle">
-  <h2 id="pauseTitle">Game paused</h2>
-  <button id="resume" autofocus>Resume</button>
-  <button id="pauseOptions">Settings</button>
-  <button id="quit">Quit to main menu</button>
-</dialog>
-<dialog id="settings" aria-labelledby="settingsTitle">
-  <h2 id="settingsTitle">Settings</h2>
-  <div id="choices"></div>
-  <p id="mapping"></p>
-  <form method="dialog"><button id="done">Done</button></form>
-</dialog>
-<div id="fps" hidden></div>
-<div id="hud" hidden><canvas id="crown" aria-hidden="true"></canvas><div id="stats"></div><div id="ride" hidden></div></div>
-<div id="hit"></div>
-<div id="touch" hidden>
-  <div id="move" class="stick" data-action="move"><span>Move</span></div>
-  <div id="look" class="stick" data-action="look"><span>Aim</span></div>
-  <button id="fire" data-action="fire" aria-label="Fire">
-    <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 1v9m0 12v9M1 16h9m12 0h9"/><circle cx="16" cy="16" r="2"/></svg>
-    Fire
-  </button>
-  <button id="reload" data-action="reload" aria-label="Reload">
-    <svg viewBox="0 0 32 32"><path d="M26 13a11 11 0 1 0 0 7M26 5v8h-8"/></svg>
-    Reload
-  </button>
-  <button id="jump" data-action="jump" aria-label="Jump">
-    <svg viewBox="0 0 32 32"><path d="M16 23V5M7 14l9-9 9 9M6 27h20"/></svg>
-    Jump
-  </button>
-  <button id="backMenu" data-action="menu" aria-label="Pause game">
-    <svg viewBox="0 0 32 32"><path d="M5 8h22M5 16h22M5 24h22"/></svg>
-  </button>
-  <button id="driveView" data-action="view" aria-label="Switch driving view" hidden>
-    <svg viewBox="0 0 32 32"><path d="M4 10h6l3-4h6l3 4h6v16H4z"/><circle cx="16" cy="17" r="5"/></svg>
-    View
-  </button>
-</div>
-<script type="module" src="/game.js"></script>
-</body></html>
+  <main>
+    <h1>Choose a game</h1>
+    <nav aria-label="Games">
+      <a href="./riftburn/" class="rift">
+        <span class="art"></span>
+        <span class="genre">Arena shooter</span>
+        <strong>Riftburn</strong>
+        <span class="play">Play Riftburn</span>
+      </a>
+      <a href="./explorer/" class="survey">
+        <span class="art"></span>
+        <span class="genre">Planetary exploration</span>
+        <strong>Explorer</strong>
+        <span class="play">Drive prototype</span>
+      </a>
+    </nav>
+  </main>
+</body>
+</html>

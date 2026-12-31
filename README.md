@@ -1,4 +1,20 @@
-# Riftburn
+# Riftburn and Explorer
+
+The home page links to **Riftburn** at `./riftburn/` and **Explorer** at `./explorer/`. Both work as direct links under a GitHub Pages repository path. Each game loads its own entry point. The chooser loads no game code. The [Riftburn archive](https://github.com/ylesnevski/riftburn/tree/archive/riftburn) preserves the standalone game.
+
+## Explorer
+
+Start **The Glass Tide** beside the lander. Select **Begin survey** or start driving. Approach the Jade, Cobalt and Amber seams in any order. Each logs automatically within five meters and its floating diamond disappears. The arrow shows the next suggested direction relative to the rover. After all three scans, return to the lander’s blinking mast to finish.
+
+- Desktop uses WASD to drive, mouse drag to look and C to switch views. M or Esc pauses and opens the field journal. Press again to resume.
+- On a phone, use Drive and Look together and tap View to switch cameras. Tap Pause for the journal.
+- On a WebXR headset, select Enter VR from the assignment card. Use the left stick to drive, X for view and Y for pause. With a single right controller use the right stick, A and B. While paused or after completion, trigger restarts and X or A exits VR.
+
+Restart clears all discoveries. Use **Games** to return to the chooser. This first assignment runs on a gently rolling test field with steep ridges beyond the driving boundary.
+
+This prototype reuses the basin, Skipper, driving camera, touch input and controller support. The [Glass Tide expedition plan](GLASS_TIDE.md) describes the proposed larger world, photography, sampling and combat.
+
+## Riftburn
 
 An original single-player arena FPS for Quest, desktop and mobile browsers. Three.js (Meta's super-three distribution) renders the scene. The Meta Immersive Web SDK's @iwsdk/xr-input package reads the controller profile and gamepad through WebXR. This is a browser game, not a native APK. No AI service or API key is required.
 
@@ -6,7 +22,7 @@ An original single-player arena FPS for Quest, desktop and mobile browsers. Thre
 
 ## Play on Quest
 
-Open [Riftburn on GitHub Pages](https://ylesnevski.github.io/riftburn/) in Quest Browser, choose **Enter VR**, then release and pull the trigger on your gun hand (right by default). The game runs directly in the browser. You can turn off your PC.
+Open [GitHub Pages](https://ylesnevski.github.io/riftburn/) in Quest Browser. If the chooser appears, select **Riftburn**. Choose **Enter VR**, then release and pull the trigger on your gun hand (right by default). The game runs directly in the browser. You can turn off your PC.
 
 ## Local setup
 

@@ -1,0 +1,66 @@
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/anton/latin-400.css';
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; background: #291a17; color: #fff3da; font: 600 18px 'Barlow Condensed', sans-serif }
+canvas { display: block; touch-action: none }
+header, footer, button, a, b { text-transform: uppercase; letter-spacing: .06em }
+header, footer { position: fixed; left: 0; right: 0; text-align: center; text-shadow: 0 1px 5px #000 }
+header {
+  top: 0; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+  background: linear-gradient(#1b1010ae, transparent); z-index: 1; pointer-events: none
+}
+header a { justify-self: start }
+header button { justify-self: end }
+header a, header button { pointer-events: auto }
+b { color: #9ff5e7; letter-spacing: .12em; font-weight: 600 }
+button, a { cursor: pointer; font: inherit; text-decoration: none; color: inherit; border: 1px solid #fff6;
+  background: #211c1aca; padding: 0 15px; line-height: 44px; white-space: nowrap }
+.primary { background: #a4f3df; color: #102629; border-color: transparent }
+button:hover, a:hover { border-color: white }
+button:focus-visible, a:focus-visible { outline: 3px solid #ffc460 }
+.readout { background: #17191ced; padding: 8px 20px; border-bottom: 2px solid #85dfcb }
+#guide { color: #ffe6b5; font-size: .92em }
+#arrow { display: inline-block; font: bold 20px/1 sans-serif }
+aside, dialog {
+  background: linear-gradient(120deg, #142328f5, #1d1716f5);
+  color: inherit; border: 1px solid #fff3; border-top: 3px solid #8ce2d4;
+  padding: clamp(16px, 2.4vw, 32px); box-shadow: 0 12px 45px #25140944
+}
+aside { position: fixed; left: 4%; bottom: 13%; width: min(33%, 380px); z-index: 1 }
+aside b, dialog b { font-size: .86em }
+h1, h2 { margin: 8px 0; font: 400 clamp(29px, 3.5vw, 52px)/1.1 Anton, sans-serif; text-transform: uppercase }
+p { line-height: 1.32; margin: 12px 0 18px; letter-spacing: .01em }
+dialog { width: min(94vw, 430px); max-height: 95dvh }
+dialog::backdrop { background: #130e0c88 }
+ul { padding: 0; list-style: none }
+li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #fff3 }
+li.done { color: #9ff5e7 }
+.actions { display: flex; gap: 8px; flex-wrap: wrap }
+footer { bottom: 0; padding: 22px 0; background: linear-gradient(transparent, #180f0edd); pointer-events: none }
+#touch { position: fixed; inset: 0; touch-action: none; user-select: none }
+#touch button { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); border-radius: 50%; width: min(25vw,100px); aspect-ratio: 1; background: #25191369 }
+#touch span { display: block }
+#move { left: max(6%, env(safe-area-inset-left)) }
+#look, #view { right: max(6%, env(safe-area-inset-right)) }
+#touch #view { width: 66px; padding: 0; bottom: max(146px, calc(120px + env(safe-area-inset-bottom))) }
+@media (pointer: coarse) and (orientation: landscape) {
+  aside { left: max(12px, env(safe-area-inset-left)); top: 72px; bottom: auto; width: 31%; padding: 12px }
+}
+@media (max-height: 500px) {
+  body { font-size: 15px }
+  p, ul { margin: 6px 0 }
+  h1, h2 { font-size: 27px }
+  li { padding: 3px 0 }
+  dialog { padding: 12px }
+  button, a { padding: 0 10px }
+}
+@media (max-width: 650px) {
+  body { font-size: 15px }
+  header { padding-inline: 5px }
+  .readout { padding: 6px 8px; font-size: 13px }
+  button, a { padding: 0 8px }
+}
+@media (orientation: portrait) {
+  aside { left: 50%; transform: translateX(-50%); top: 13%; bottom: auto; width: min(92vw, 350px) }
+}

@@ -34,7 +34,7 @@ function dustMap(rand) {
 
 // A dry impact basin around the arena. All elevations are in world space,
 // so rubble, crater rims and the distant escarpment have different parallax.
-export function createBasin(scene) {
+export function createBasin(scene, { survey = false } = {}) {
   let seed = 629
   const rand = () => T.MathUtils.seededRandom(++seed)
   const {sin, cos, hypot, abs, exp, max} = Math
@@ -46,6 +46,13 @@ export function createBasin(scene) {
   }
   function height(x,z) {
     const r = hypot(x,z), a = Math.atan2(z,x)
+    if (survey) {
+      // Smooth sand under all four wheels. Start the escarpment beyond
+      // the 45 m boundary, including the margin for triangle interpolation.
+      const sand = .33*sin(.12*x + .04*z) + .28*cos(.14*z) + .12*sin(.19*x - .13*z)
+      const rim = 7 + 4*sin(11*a + sin(5*a)) + 2*cos(23*a)
+      return sand + smooth(r, 47, 55)*rim
+    }
     const foothills = sin(x*.46+sin(z))*.35 + sin(z*.83+x*.22)*.23 + cos(z*.43)*.45
     let h = -1 + foothills + .12*sin(2*x+z)*cos(3*z)
     for (const [cx,cz,size] of craters) {
@@ -62,7 +69,8 @@ export function createBasin(scene) {
   const p = ground.attributes.position
   const colors = [], color = new T.Color(), highland = new T.Color(0x532c49)
   for (let i=0; i<p.count; i++) {
-    const x = p.getX(i) + (rand()-.5)*.49, z = p.getZ(i) + (rand()-.5)*.49
+    const jitter = survey ? 0 : .49
+    const x = p.getX(i) + (rand()-.5)*jitter, z = p.getZ(i) + (rand()-.5)*jitter
     const h = height(x,z)
     p.setXYZ(i,x,h,z)
     ground.attributes.uv.setXY(i,x*.18,z*.25)
@@ -128,7 +136,7 @@ export function createBasin(scene) {
     boulders.setColorAt(count++,color.setHex(shade).multiplyScalar(.65+.55*rand()))
   }
   for (let i=0; i<56; i++) {
-    const a = i*2.4, r = 25+rand()*19, x = r*cos(a), z = r*sin(a)
+    const a = i*2.4, r = survey ? 46+rand()*6 : 25+rand()*19, x = r*cos(a), z = r*sin(a)
     const width = 1+rand()*2.9, tall = 2+rand()*7, base = height(x,z)-1
     obstacles.push({x,z,radius:width*1.14})
     shadeGround(x,z,width*1.4,tall)
@@ -142,7 +150,8 @@ export function createBasin(scene) {
     const r = 12.6/max(abs(cos(a)),abs(sin(a))) + rand()**1.5*25
     const x = r*cos(a), z = r*sin(a)
     // Keep a clear apron around every exit, even at the arena corners.
-    const w = Math.min(max(.08,(max(abs(x),abs(z))-16)*.6),.08+rand()**5*1.5)
+    const w = survey ? .025 + rand()**4*.085 :
+      Math.min(max(.08,(max(abs(x),abs(z))-16)*.6),.08+rand()**5*1.5)
     const h = w*(.45+rand()*.9)
     if (h > .38) obstacles.push({x,z,radius:w*.9})
     stone(x,height(x,z)+h*.18,z,w,h,w*.81,rand()<.65 ? 0x4c2933 : 0x9e4930,rand()*.8)
@@ -178,10 +187,10 @@ export function createBasin(scene) {
   down.firstHitOnly = true
   function elevation(x,z) {
     const edge = max(abs(x),abs(z))
-    if (edge <= 12) return 0
+    if (!survey && edge <= 12) return 0
     down.ray.origin.set(x,30,z)
     const surface = down.intersectObject(terrain, false)[0]?.point.y ?? height(x,z)
-    return surface * smooth(edge,12,12.4)
+    return survey ? surface : surface * smooth(edge,12,12.4)
   }
 
   function blocks(position, radius) {

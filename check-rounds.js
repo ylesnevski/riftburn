@@ -1327,6 +1327,69 @@ async function exerciseRounds() {
   window.roundsPassed = true
 }
 
+function exerciseSurvey() {
+  // Measure the actual rendered faces, including the old crater belt.
+  const mesh = basin.surfaces[0].geometry
+  const triangle = new T.Triangle()
+  const normal = new T.Vector3()
+  let maxSlope = 0
+  for (let i = 0; i < mesh.index.count; i += 3) {
+    triangle.setFromAttributeAndIndices(mesh.attributes.position,
+      mesh.index.getX(i), mesh.index.getX(i + 1), mesh.index.getX(i + 2))
+    if (triangle.a.length() > 46) continue
+    maxSlope = Math.max(maxSlope, Math.acos(triangle.getNormal(normal).y) * 180 / Math.PI)
+  }
+  const initialObjects = scene.children.length
+  const pad = {
+    handedness: 'left', profiles: ['oculus-touch-v3', 'oculus-touch'],
+    gamepad: { axes: [0, 0, 0, 0], buttons: Array.from({ length: 7 }, () => ({ value: 0, pressed: false })) },
+  }
+  const frame = { session: { inputSources: [pad] } }
+  skipper.toggle(head, rig, local, orientation)
+  mission.start()
+  function tick(throttle, steer = 0) {
+    skipper.drive(0.04, throttle, steer, rig, local, head)
+    mission.update(0.04, rover.position)
+  }
+  // Turn in place, approach and let the rover coast to a stop.
+  function driveTo(x, z) {
+    const p = rover.position
+    const angle = Math.atan2(x - p.x, p.z - z) + rover.rotation.y
+    let remaining = Math.atan2(Math.sin(angle), Math.cos(angle))
+    while (Math.abs(remaining) > 0.0001) {
+      const step = T.MathUtils.clamp(remaining, -0.066, 0.066)
+      tick(0, step / 0.066)
+      remaining -= step
+    }
+    for (let i = 0; i < 250 && Math.hypot(p.x - x, p.z - z) > 1.25; i++) tick(1)
+    for (let i = 0; i < 32; i++) tick(0)
+    if (Math.hypot(p.x - x, p.z - z) > 0.5) throw Error('Survey route blocked at ' + x + ', ' + z)
+  }
+  driveTo(0, 4.3)
+  readVR(frame)
+  pad.gamepad.buttons[5].pressed = true
+  readVR(frame)
+  const before = state.elapsed
+  mission.update(5, rover.position)
+  if (state.phase !== 'paused' || state.elapsed !== before) throw Error('Quest pause failed')
+  pad.gamepad.buttons[5].pressed = false
+  readVR(frame)
+  pad.gamepad.buttons[5].pressed = true
+  readVR(frame)
+  driveTo(-18, 5.5)
+  driveTo(18, 5.5)
+  driveTo(14, 11)
+  driveTo(-1, 16)
+  if (!state.complete || state.discoveries.size !== 3) throw Error('Incomplete survey')
+  display(rover, false, local, 0)
+  if (!$('journal').open) throw Error('Missing survey results')
+  reset()
+  reset()
+  if (scene.children.length !== initialObjects || state.elapsed || state.discoveries.size || state.complete)
+    throw Error('Survey reset leaked state')
+  window.surveySlope = maxSlope
+}
+
 // Inject the checks into the game module so they can inspect local state.
 const server = await createServer({
   server: { host: '127.0.0.1', port: 5193 },
@@ -1334,6 +1397,7 @@ const server = await createServer({
     {
       name: 'test-rounds',
       transform(code, id) {
+        if (id.endsWith('/explorer/main.js')) return code + '\n;(' + exerciseSurvey.toString() + ')()'
         if (id.endsWith('/game.js')) return code + '\n;(' + exerciseRounds.toString() + ')()'
       },
     },
@@ -1350,7 +1414,12 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text())
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + 'explorer/')
+  await page.waitForFunction(() => window.surveySlope !== undefined, null, { timeout: 12000 })
+  const slope = await page.evaluate(() => window.surveySlope)
+  console.log('Explorer survey and restart passed, maximum driving slope', slope.toFixed(2), 'degrees')
+  assert(slope < 7)
+  await page.goto(server.resolvedUrls.local[0] + 'riftburn/')
   await page.waitForFunction(() => window.roundsPassed, null, { timeout: 25000 })
   assert(await page.evaluate(() => window.roundsPassed))
   const session = await page.context().newCDPSession(page)

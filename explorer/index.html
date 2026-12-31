@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Explorer · The Glass Tide</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <a href="../">← Games</a>
+    <div class="readout"><b id="status" role="status">Loading rover…</b>
+      <div id="guide"><span id="arrow" aria-hidden="true">↑</span> <span id="target"></span></div>
+    </div>
+    <button id="pause" disabled>Ⅱ Pause</button>
+  </header>
+  <aside id="card" hidden>
+    <b>Explorer &nbsp; / &nbsp; Field assignment 01</b>
+    <h1>The Glass Tide</h1>
+    <p>Drive within 5 m of each mineral seam. Follow the blinking mast back to the lander.</p>
+    <button id="start" class="primary">Begin survey →</button>
+    <button id="vr" hidden>Enter VR</button>
+  </aside>
+  <dialog id="journal" aria-labelledby="heading">
+    <b>Explorer &nbsp; / &nbsp; Field journal</b>
+    <h2 id="heading"></h2>
+    <p id="entry"></p>
+    <ul id="records"></ul>
+    <div class="actions">
+      <button id="resume" class="primary">Resume</button>
+      <button id="reset">Restart</button>
+      <a href="../">Games</a>
+    </div>
+  </dialog>
+  <div id="touch" hidden>
+    <button id="move" data-action="move"><span>Drive</span></button>
+    <button id="look" data-action="look"><span>Look</span></button>
+    <button id="view" data-action="view">View</button>
+  </div>
+  <footer>WASD · Drive &nbsp; / &nbsp; Drag · Look &nbsp; / &nbsp; C · View &nbsp; / &nbsp; M · Journal</footer>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

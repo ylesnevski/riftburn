@@ -20,6 +20,7 @@ const pagesFiles = {
 export default ({ mode }) => ({
   plugins: [mode === 'quest' && ssl(), mode === 'pages' && pagesFiles],
   build: {
+    rolldownOptions: { input: ['index.html', 'riftburn/index.html', 'explorer/index.html'] },
     target: 'esnext',
     assetsInlineLimit: 0,
     license: mode === 'pages' && { fileName: 'licenses.md' },

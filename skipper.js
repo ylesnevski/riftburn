@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export function createSkipper(scene, basin, hint, root) {
+export function createSkipper(scene, basin, hint, root, arenaExtent = 14.1) {
   root.name = 'Skipper'
   const wheels = ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight'].map(name => {
     const hub = root.getObjectByName(name)
@@ -42,6 +42,7 @@ export function createSkipper(scene, basin, hint, root) {
   const sign = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }))
   scene.add(sign)
   function prompt(near, vr, mobile, chase) {
+    if (!hint) return
     sign.visible = vr && near
     if (hint.hidden !== (vr || !near)) hint.hidden = vr || !near
     if (!near) return
@@ -96,7 +97,7 @@ export function createSkipper(scene, basin, hint, root) {
     root.updateMatrixWorld(true)
   }
 
-  function reset(visible) {
+  function reset(visible, x = -19.2, z = -3.35, heading = -Math.PI + 0.67) {
     root.visible = visible
     seated = false
     swivel.rotation.y = cannon.rotation.x = 0
@@ -107,8 +108,8 @@ export function createSkipper(scene, basin, hint, root) {
       basin.roverShadow.set(100, 100, 1, 0)
       return
     }
-    position.set(-19.2, 0, -3.35)
-    yaw = -Math.PI + 0.67
+    position.set(x, 0, z)
+    yaw = heading
     for (const { wheel } of wheels) wheel.rotation.x = 0
     settle(0, 0)
   }
@@ -158,7 +159,7 @@ export function createSkipper(scene, basin, hint, root) {
     const d = speed * dt
     candidate.set(position.x - Math.sin(yaw) * d, 0, position.z - Math.cos(yaw) * d)
     // A circular footprint lets the rover pivot away even when wedged.
-    if (!speed || Math.max(Math.abs(candidate.x), Math.abs(candidate.z)) < 14.1 ||
+    if (!speed || Math.max(Math.abs(candidate.x), Math.abs(candidate.z)) < arenaExtent ||
         basin.blocks(candidate, 1.9)) speed = 0
     else position.copy(candidate)
     if (speed || turn || wheels[0].hub.rotation.y) settle(speed * dt, steer)
