@@ -22,13 +22,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid #ffc460 }
 .readout { background: #17191ced; padding: 8px 20px; border-bottom: 2px solid #85dfcb }
 #guide { color: #ffe6b5; font-size: .92em }
 #arrow { display: inline-block; font: bold 20px/1 sans-serif }
-aside, dialog {
+dialog {
   background: linear-gradient(120deg, #142328f5, #1d1716f5);
   color: inherit; border: 1px solid #fff3; border-top: 3px solid #8ce2d4;
   padding: clamp(16px, 2.4vw, 32px); box-shadow: 0 12px 45px #25140944
 }
-aside { position: fixed; left: 4%; bottom: 13%; width: min(33%, 380px); z-index: 1 }
-aside b, dialog b { font-size: .86em }
+main b, dialog b { font-size: .86em }
 h1, h2 { margin: 8px 0; font: 400 clamp(29px, 3.5vw, 52px)/1.1 Anton, sans-serif; text-transform: uppercase }
 p { line-height: 1.32; margin: 12px 0 18px; letter-spacing: .01em }
 dialog { width: min(94vw, 430px); max-height: 95dvh }
@@ -42,15 +41,40 @@ footer { bottom: 0; padding: 22px 0; background: linear-gradient(transparent, #1
 #touch button { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); border-radius: 50%; width: min(25vw,100px); aspect-ratio: 1; background: #25191369 }
 #touch span { display: block }
 #move { left: max(6%, env(safe-area-inset-left)) }
-#look, #view { right: max(6%, env(safe-area-inset-right)) }
-#touch #view { width: 66px; padding: 0; bottom: max(146px, calc(120px + env(safe-area-inset-bottom))) }
-@media (pointer: coarse) and (orientation: landscape) {
-  aside { left: max(12px, env(safe-area-inset-left)); top: 72px; bottom: auto; width: 31%; padding: 12px }
+[hidden] { display: none !important }
+main {
+  position: fixed; inset: 0; z-index: 3; overflow: auto;
+  background: linear-gradient(90deg, #0b1519fc, #111b20e6 29%, #100f1330 67%),
+    linear-gradient(0deg, #100c10c4, transparent 30%),
+    url('../art/concepts/explorer-mission.png') 33% top / max(100%, 290dvh) auto;
+}
+main a { position: absolute; left: max(4%, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)) }
+section { margin-left: max(7%, env(safe-area-inset-left)); width: min(41%, 580px); padding: max(80px, 26dvh) 0 3rem }
+main b { letter-spacing: .22em; font-size: clamp(14px, 1.4vw, 21px) }
+h1 { font-size: min(10vw, 15dvh, 142px); transform: skew(-7deg); margin: .14em 0 }
+main p { max-width: 35ch; font-size: clamp(18px, 1.75vw, 26px); margin-bottom: 1.3em }
+main button { min-width: 150px; font-size: 20px; padding: 3px 26px }
+small { display: block; margin-top: 24px; color: #ebdfcd; font-size: 16px; max-width: 43ch; line-height: 1.5 }
+footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 16px; padding-bottom: max(18px, env(safe-area-inset-bottom)) }
+#weapon { background: #10191ee8; padding: 7px 12px }
+#look, #view, #swap { right: max(6%, env(safe-area-inset-right)) }
+#touch :is(#view, #swap, #reload, #interact) { width: 64px; padding: 0; bottom: max(146px, calc(120px + env(safe-area-inset-bottom))) }
+#touch #interact { left: max(6%, env(safe-area-inset-left)) }
+#touch #fire { width: 78px; right: calc(max(6%, env(safe-area-inset-right)) + min(25vw, 100px) + 10px); background: #74331ecc; border: 2px solid #ffc987 }
+#touch #reload { right: calc(max(6%, env(safe-area-inset-right)) + 79px) }
+#touch button.pressed { border-color: #9ff5e7; background: #164c4ed9 }
+@media (pointer: coarse) {
+  #controls { display: none }
+  footer { bottom: auto; top: max(86px, calc(env(safe-area-inset-top) + 76px)); background: none; padding: 0; font-size: 14px }
 }
 @media (max-height: 500px) {
   body { font-size: 15px }
   p, ul { margin: 6px 0 }
-  h1, h2 { font-size: 27px }
+  h2 { font-size: 27px }
+  main a { left: auto; right: max(14px, env(safe-area-inset-right)) }
+  section { width: 55%; padding: 10dvh 0 10px }
+  small { margin-top: 8px }
+  main p { font-size: 17px; margin-bottom: 10px }
   li { padding: 3px 0 }
   dialog { padding: 12px }
   button, a { padding: 0 10px }
@@ -62,5 +86,9 @@ footer { bottom: 0; padding: 22px 0; background: linear-gradient(transparent, #1
   button, a { padding: 0 8px }
 }
 @media (orientation: portrait) {
-  aside { left: 50%; transform: translateX(-50%); top: 13%; bottom: auto; width: min(92vw, 350px) }
+  main { background-size: cover, cover, 190dvh auto; background-position: center, center, 51% top }
+  main::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 25%, #101619fa 55%); z-index: -1 }
+  section { width: 86%; padding-top: 43dvh }
+  h1 { font-size: 19vw }
+  main button { min-width: 0; padding: 0 16px }
 }

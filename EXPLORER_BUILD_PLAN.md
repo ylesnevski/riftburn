@@ -87,14 +87,14 @@ Keep these rules in Explorer. Preserve Riftburn’s default driving behavior if 
 
 ## 8. Verify and publish both games together
 
-Use the following proposed controls from step 2 onward. The prototype currently uses X or A for view switching. Move view switching to grip plus X or A before enabling jumps, and ensure the chord never also jumps.
+Use the [current controls](README.md#explorer) as the baseline. Grip plus X or A already switches driving view. Keep X or A for boarding and exiting. Test the following additions without triggering a dismount, weapon swap or unintended shot.
 
 | Action | Desktop | Phone | Quest |
 | --- | --- | --- | --- |
 | Drive | WASD | Left thumb | Movement stick |
 | Switch view | C | View | Grip + X or A |
-| Jump | Space | Jump | X or A |
-| Camera or parked interaction | F | Camera or context button | Press controller stick |
+| Rover jump | Space | Separate Jump button | Choose a free binding after headset testing |
+| Camera or parked interaction | F | Camera or context button | Press controller stick while mounted |
 | Shutter or fire | Left click | Shutter or Fire | Trigger |
 
 - [ ] After each gameplay step, add a regression in [check.js](check.js) or an Explorer-specific test harness. Keep test hooks out of the shipped game. Retain the Riftburn checks in [check-rounds.js](check-rounds.js).

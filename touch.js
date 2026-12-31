@@ -111,7 +111,7 @@ export function createTouchControls(root, menu, touchesWeapon) {
       return
     }
     if (pointer.moved) return
-    if (pointer.action === 'view') taps.add(pointer.action)
+    if (pointer.action === 'view' || pointer.action === 'swap') taps.add(pointer.action)
     if (pointer.action === 'look' || pointer.free) taps.add('fire')
     if (pointer.action === 'menu') menu()
   }

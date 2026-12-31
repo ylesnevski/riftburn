@@ -1387,6 +1387,54 @@ function exerciseSurvey() {
   reset()
   if (scene.children.length !== initialObjects || state.elapsed || state.discoveries.size || state.complete)
     throw Error('Survey reset leaked state')
+  // Use one tracked controller for driving, aiming and dismounting.
+  mission.start()
+  local.set(0, 1.6, 0)
+  pad.targetRaySpace = {}
+  const pose = { position: new T.Vector3(-0.2, 1.35, -0.3), orientation: new T.Quaternion() }
+  frame.getPose = () => ({ transform: pose })
+  const step = () => update(0.04, readVR(frame), true)
+  const press = (index, down) => {
+    pad.gamepad.buttons[index].pressed = down
+    pad.gamepad.buttons[index].value = Number(down)
+    step()
+  }
+  pad.gamepad.buttons[5].pressed = false
+  step()
+  step()
+  press(0, true)
+  if (!skipper.seated || !scene.getObjectByName('Marrowfang')) throw Error('Corona did not fire')
+  press(4, true)
+  press(4, false)
+  if (skipper.seated || !weapons.label().includes('12/12')) throw Error('Held trigger fired on exit')
+  const parked = rover.position.clone()
+  const exit = head.clone()
+  pad.gamepad.axes[3] = -1
+  for (let i = 0; i < 24; i++) step()
+  if (head.distanceTo(exit) < 3 || skipper.nearby(head) || !rover.position.equals(parked))
+    throw Error('Walking must move Vesper independently of the rover')
+  pad.gamepad.axes[3] = 1
+  for (let i = 0; i < 24; i++) step()
+  pad.gamepad.axes[3] = 0
+  if (!skipper.nearby(head) || Math.abs(head.y - basin.elevation(head.x, head.z) - local.y) > 0.001)
+    throw Error('Return on foot follows the survey terrain')
+  press(0, false)
+  press(0, true)
+  press(0, false)
+  if (!weapons.label().includes('11/12')) throw Error('VR Marrow did not fire')
+  pose.orientation.setFromAxisAngle(new T.Vector3(1, 0, 0), 1.3)
+  for (let i = 0; i < 12; i++) step()
+  if (!weapons.label().includes('12/12')) throw Error('VR Marrow reload')
+  pose.orientation.identity()
+  press(3, true)
+  press(3, false)
+  press(0, true)
+  press(0, false)
+  if (!weapons.label().includes('5/6') || !scene.getObjectByName('Reliquary')) throw Error('VR Breacher')
+  press(4, true)
+  if (!skipper.seated) throw Error('Cannot reboard Skipper')
+  reset()
+  if (scene.getObjectByName('Reliquary') || scene.getObjectByName('Marrowfang')) throw Error('Stale projectile')
   window.surveySlope = maxSlope
 }
 

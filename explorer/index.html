@@ -8,20 +8,26 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header>
+  <header hidden>
     <a href="../">← Games</a>
     <div class="readout"><b id="status" role="status">Loading rover…</b>
       <div id="guide"><span id="arrow" aria-hidden="true">↑</span> <span id="target"></span></div>
     </div>
     <button id="pause" disabled>Ⅱ Pause</button>
   </header>
-  <aside id="card" hidden>
-    <b>Explorer &nbsp; / &nbsp; Field assignment 01</b>
-    <h1>The Glass Tide</h1>
-    <p>Drive within 5 m of each mineral seam. Follow the blinking mast back to the lander.</p>
-    <button id="start" class="primary">Begin survey →</button>
-    <button id="vr" hidden>Enter VR</button>
-  </aside>
+  <main id="card">
+    <a href="../">← Games</a>
+    <section>
+      <b>Expedition 01 &nbsp; / &nbsp; The Glass Tide</b>
+      <h1>Explorer</h1>
+      <p>Survey three mineral seams from Skipper or on foot. Get within 5 m of each, then return to the blinking mast.</p>
+      <div class="actions">
+        <button id="start" class="primary" disabled>Loading…</button>
+        <button id="vr" hidden>Enter VR</button>
+      </div>
+      <small id="instructions"></small>
+    </section>
+  </main>
   <dialog id="journal" aria-labelledby="heading">
     <b>Explorer &nbsp; / &nbsp; Field journal</b>
     <h2 id="heading"></h2>
@@ -37,8 +43,12 @@
     <button id="move" data-action="move"><span>Drive</span></button>
     <button id="look" data-action="look"><span>Look</span></button>
     <button id="view" data-action="view">View</button>
+    <button id="fire" data-action="fire"><span>Fire</span></button>
+    <button id="interact" data-action="jump">Exit</button>
+    <button id="reload" data-action="reload" hidden>Reload</button>
+    <button id="swap" data-action="swap" hidden>Swap</button>
   </div>
-  <footer>WASD · Drive &nbsp; / &nbsp; Drag · Look &nbsp; / &nbsp; C · View &nbsp; / &nbsp; M · Journal</footer>
+  <footer hidden><b id="weapon"></b><span id="controls"></span></footer>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

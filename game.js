@@ -21,6 +21,10 @@ import { createCrown, healthGreen } from './crown.js'
 import { createProjectiles, animateShot } from './projectiles.js'
 import { createBreacher, createGrenade, grenadeCapacity, grenadeInterval } from './breacher.js'
 import { createScorches } from './scorches.js'
+import {
+  halo, soft, weaponSounds, frameWeapon, grenadeStep, reloadDuration,
+  boltSpeed, shotInterval, coronaInterval, reloadAngle,
+} from './weapon-kit.js'
 import './style.css'
 
 // Renderer and player rig
@@ -198,35 +202,7 @@ const gate = createGate(scene, clouds)
 const switchArena = createArenas(scene, level, [gun, launcher, imp, warden, aid, vaseModel])
 let arenaIndex = 0
 
-// Lamp halos
-// Additive light spill without a fullscreen bloom pass.
-const gradient = document.createElement('canvas')
-gradient.width = gradient.height = 128
-const brush = gradient.getContext('2d')
-const fade = brush.createRadialGradient(64, 64, 0, 64, 64, 64)
-fade.addColorStop(0, 'white')
-fade.addColorStop(0.42, '#ffffff60')
-fade.addColorStop(1, '#ffffff00')
-brush.fillStyle = fade
-brush.fillRect(0, 0, 128, 128)
-const soft = new T.CanvasTexture(gradient)
 const enemyEffects = createEnemyEffects(scene, halo)
-
-function halo(parent, x, y, z, size, color) {
-  const light = new T.Sprite(
-    new T.SpriteMaterial({
-      map: soft,
-      color,
-      opacity: 0.43,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-    })
-  )
-  light.position.set(x, y, z)
-  light.scale.setScalar(size)
-  parent.add(light)
-  return light
-}
 for (const model of [hero, warden, imp])
   halo(model, 0, -0.12, 0.25, 0.48, 0xff530e)
 
@@ -375,49 +351,12 @@ function ui(message, mode = 'info', countdown = 0) {
 
 // Synthesized sound effects
 let audio
-
-function sound(freq, duration, volume = 0.07) {
-  if (!audio) return
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime
-  o.type = 'sawtooth'
-  o.frequency.value = freq
-  o.frequency.exponentialRampToValueAtTime(freq * 0.16, t + duration)
-  g.gain.value = volume
-  g.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-  o.connect(g).connect(audio.destination)
-  o.start()
-  o.stop(t + duration)
-}
-
 function enableAudio() {
   audio ??= new AudioContext()
   audio.resume()
 }
 
-// Short metallic clicks and a rising slide distinguish an empty chamber
-// from the start and end of a reload, even without looking at the HUD.
-function mechanism(from, to, duration, delay = 0) {
-  if (!audio) return
-  const t = audio.currentTime + delay
-  const oscillator = audio.createOscillator()
-  const gain = audio.createGain()
-  oscillator.type = 'triangle'
-  oscillator.frequency.setValueAtTime(from, t)
-  oscillator.frequency.exponentialRampToValueAtTime(to, t + duration)
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.linearRampToValueAtTime(0.12, t + 0.003)
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-  oscillator.connect(gain).connect(audio.destination)
-  oscillator.start(t)
-  oscillator.stop(t + duration)
-}
-
-function emptyClick() {
-  mechanism(2400, 380, 0.045)
-  mechanism(780, 140, 0.06, 0.035)
-}
+const { sound, mechanism, emptyClick } = weaponSounds(() => audio)
 
 const animateMarrow = createMarrow(gun)
 const pistolHud = createPistolHud(gun, rig)
@@ -467,14 +406,11 @@ function switchWeapon(next = !launching) {
   return true
 }
 
-const coronaInterval = 0.1
 let coronaCooldown = 0
-const shotInterval = 0.145
 function reloadSeconds() {
-  return vr ? 0.45 : launching ? 1.4 : 0.9
+  return reloadDuration(vr, launching)
 }
 
-const reloadAngle = Math.sin(T.MathUtils.degToRad(50))
 let ammo = magazineSize
 let reloadTime = 0
 let reloadRequested = false
@@ -1034,7 +970,6 @@ function wallImpact(bay, point, normal, hostile = false) {
   if (bay) sound(130, .24, .065)
 }
 
-const boltSpeed = 24
 const relative = new V(), offset = new V()
 // Sweep against the solid core and claws, ignoring the transparent glow.
 // For a moving bolt, subtract the fireball's motion per meter of bolt travel.
@@ -1120,14 +1055,8 @@ function launchGrenade() {
 }
 
 function advanceGrenade(shot, dt) {
-  // Sweep the chord of this frame's arc, including half the gravity step.
-  shot.travel.copy(shot.velocity)
-  shot.travel.y -= 4.9 * dt
-  shot.velocity.y -= 9.8 * dt
-  const speed = shot.travel.length()
-  const dir = shot.travel.normalize()
-  shot.remaining -= dt
-  shot.quaternion.setFromUnitVectors(back, dir)
+  const speed = grenadeStep(shot, dt)
+  const dir = shot.travel
   return sweepGrenade(shot, dir, speed * dt, speed)
 }
 
@@ -1630,21 +1559,7 @@ function update(dt, t, frame) {
       camera.rotation.x = T.MathUtils.clamp(camera.rotation.x, -1.15, 0.19)
       q.copy(camera.quaternion)
     }
-    const offsetX = mobile ? Math.min(0.225, camera.aspect * 0.19) : 0.225
-    // Keep the gun in the lower right without pushing the muzzle too far
-    // forward at narrow FOVs or bringing it up to the eye at wide ones.
-    const depth = T.MathUtils.clamp(0.425 / viewScale, 0.36, 0.58)
-    const framing = viewScale * depth / 0.425
-    if (launching) {
-      const x = Math.min(0.278, camera.aspect * 0.2)
-      aim.position.set(x * framing, -0.126 * framing, -depth * 1.2)
-    } else aim.position.set(offsetX * framing, -0.175 * framing, -depth)
-    aim.position.applyQuaternion(q).add(local)
-    aim.quaternion
-      .copy(q)
-      .multiply(new T.Quaternion().setFromEuler(launching
-        ? new T.Euler(0.115, Math.min(0.39, camera.aspect * 0.28) * framing, -0.18, 'YXZ')
-        : new T.Euler(0.12, 0.12, 0)))
+    frameWeapon(aim, q, local, launching, mobile, camera.aspect, viewScale)
   }
 
   // Require a fresh trigger press so holding fire cannot restart a finished run.

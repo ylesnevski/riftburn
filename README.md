@@ -4,11 +4,22 @@ The home page links to **Riftburn** at `./riftburn/` and **Explorer** at `./expl
 
 ## Explorer
 
-Start **The Glass Tide** beside the lander. Select **Begin survey** or start driving. Approach the Jade, Cobalt and Amber seams in any order. Each logs automatically within five meters and its floating diamond disappears. The arrow shows the next suggested direction relative to the rover. After all three scans, return to the lander’s blinking mast to finish.
+Select **Play Desktop**, **Play Mobile** or **Enter VR** on the Explorer title screen. Start **The Glass Tide** in Skipper beside the lander. Survey the Jade, Cobalt and Amber seams in any order by approaching within five meters on foot or in Skipper. The floating diamond disappears when a seam is logged. After all three scans, return to the lander’s blinking mast to finish.
 
-- Desktop uses WASD to drive, mouse drag to look and C to switch views. M or Esc pauses and opens the field journal. Press again to resume.
-- On a phone, use Drive and Look together and tap View to switch cameras. Tap Pause for the journal.
-- On a WebXR headset, select Enter VR from the assignment card. Use the left stick to drive, X for view and Y for pause. With a single right controller use the right stick, A and B. While paused or after completion, trigger restarts and X or A exits VR.
+Skipper carries **Corona**, a continuous-fire plasma cannon with unlimited ammunition. The cyan dot shows the barrel’s aim. Turn the rover to reach targets outside the gun’s arc. On foot Vesper starts with **Marrow** (12 rounds) and **Breacher** (six arcing grenades). Both are available immediately. Each keeps its ammunition through swaps and rides. Switching or boarding cancels an unfinished reload. The survey has impact effects and grenade explosions. Wildlife, mission sites and the player take no damage.
+
+| Action | Desktop | Phone | Quest |
+| --- | --- | --- | --- |
+| Drive or walk | WASD | Drive or Walk | Left stick or single controller stick |
+| Aim and fire | Mouse and left click | Look and Fire | Point gun controller and pull trigger |
+| Exit or board nearby | E | Exit or Drive | A or X |
+| Change driving view | C | View | Grip + A or X |
+| Switch on foot | Q, wheel, 1 or 2 | Swap or flick the weapon vertically | Click gun stick or squeeze grip near shoulder or hip |
+| Reload | R | Reload | Raise the gun for 0.45 seconds |
+| Jump on foot | Space or right click | Jump away from Skipper | A or X away from Skipper |
+| Pause or resume | M or Esc | Pause or Resume | B or Y |
+
+Play requests fullscreen and mouse capture on desktop. If capture is denied, move the mouse over the game and click to retry. Pause releases the pointer. Mobile requests landscape and supports the current orientation if rotation is unavailable. Quest uses the right gun hand with two controllers or the available hand with one. While paused or after completion in VR, trigger restarts and X or A exits VR.
 
 Restart clears all discoveries. Use **Games** to return to the chooser. This first assignment runs on a gently rolling test field with steep ridges beyond the driving boundary.
 

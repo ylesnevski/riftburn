@@ -145,7 +145,7 @@ function coal() {
   return new T.Mesh(new T.IcosahedronGeometry(0.176, 3), basic({ map }))
 }
 
-export function createProjectiles(halo) {
+export function createProjectiles(halo, playerOnly = false) {
   const grain = paintedTexture(256, (c) => {
     c.fillStyle = '#fff9ee'
     c.fillRect(-1, -1, 2, 2)
@@ -232,6 +232,7 @@ export function createProjectiles(halo) {
   wake.name = 'Twin filaments'
   crystal.add(wake)
   halo(bolt, 0, 0, 0, 0.5, cyan).material.opacity = 0.46
+  if (playerOnly) return { bolt }
 
   const predator = new T.Group()
   predator.name = 'Cinder'

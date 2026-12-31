@@ -38,7 +38,7 @@ export function createFieldDisplay(rig, state) {
     if (!$('journal').open) $('journal').showModal()
   }
 
-  return (rover, vr, local, heading) => {
+  return (rover, vr, local, heading, equipment = '') => {
     const { phase, discoveries, target } = state
     const status = state.objective + ' · ' + discoveries.size + '/' + seams.length
     const meters = target ? Math.ceil(distance(rover.position, target)) : 0
@@ -58,7 +58,7 @@ export function createFieldDisplay(rig, state) {
       panel.position.set(0, phase === 'driving' ? 0.65 : 0.28, -2.35)
         .applyQuaternion(panel.quaternion).add(local)
     }
-    const key = phase + label + status + vr
+    const key = phase + label + status + vr + equipment
     if (!vr) $('arrow').style.transform = 'rotate(' + angle + 'deg)'
     if (key === previous) return
     previous = key
@@ -75,8 +75,8 @@ export function createFieldDisplay(rig, state) {
     ctx.fillStyle = '#fff3da'
     ctx.font = 'bold 30px sans-serif'
     const help = phase === 'paused' ? 'B/Y resume    ·    Trigger restart    ·    X/A exit VR' :
-      state.complete ? 'Trigger restart    ·    X/A exit VR' : label + '    ·    B/Y pause'
-    ctx.fillText(help, 384, 111)
+      state.complete ? 'Trigger restart    ·    X/A exit VR' : label + '    /    ' + equipment
+    ctx.fillText(help, 384, 111, 736)
     map.needsUpdate = true
   }
 }

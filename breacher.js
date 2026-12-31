@@ -38,10 +38,14 @@ export function createBreacher(model, scene, basin, halo) {
     return Math.hypot(head.x - pickup.position.x, head.z - pickup.position.z) < 1.35
   }
 
+  return { pickup, place, nearby, animate: createBreacherAnimation(model) }
+}
+
+export function createBreacherAnimation(model) {
   const drum = model.getObjectByName('Drum')
   const barrel = model.getObjectByName('Barrel')
   const rest = barrel.position.z
-  const gloves = hands.map(name => model.getObjectByName(name))
+  const gloves = ['Support', 'TriggerHand'].map(name => model.getObjectByName(name))
   const pips = Array.from({ length: chambers }, (_, i) => {
     return ['Charge', 'Pod'].map(prefix => {
       const mesh = model.getObjectByName(prefix + i)
@@ -64,7 +68,7 @@ export function createBreacher(model, scene, basin, halo) {
       for (const material of pips[i]) material.emissiveIntensity = intensity
     }
   }
-  return { pickup, place, nearby, animate }
+  return animate
 }
 
 export function createGrenade(models, halo) {

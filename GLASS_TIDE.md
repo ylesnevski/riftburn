@@ -48,7 +48,7 @@ Keep the opening free of hostile fire. On the escape, stop the quarry rockfalls 
 
 ## Controls to prototype
 
-Keep driving, aiming and view switching familiar. On the planet, dedicate the existing jump action to the rover. Dismount is unavailable during the expedition. At the lander, use the survey interaction to return.
+Keep driving, aiming and view switching familiar. Vesper can exit Skipper and survey on foot. Preserve the [current boarding and weapon controls](README.md#explorer) when adding the proposed survey tools. Reserve a separate action for rover jumps on touch and Quest so jumping cannot dismount the pilot. At the lander, use the survey interaction to return.
 
 | Action | Desktop | Touch | Quest |
 | --- | --- | --- | --- |
