@@ -30,7 +30,32 @@ def fields(family,material,color):
     height=.27*cloudy+.055*grit
     rust=np.zeros_like(x)
     wear=np.zeros_like(x)
-    if family=='Breacher' and material=='Skin':
+    if family=='Skipper':
+        # Near-white maps multiply the per-corner paint and contact shadows.
+        score=ramp((noise(8,n)-1.65)*2)*ramp(cloudy+.52)
+        if material=='Rubber':
+            dust=ramp(.45+.5*cloudy+.17*grit)
+            pits=ramp(noise(87)+.3*grit-1.42)
+            value=.84+.15*dust+.059*grit-.27*pits
+            height=.11*cloudy+.075*grit-.31*pits
+            # One tread block spans the bottom half. Reserve the top for sidewalls.
+            groove=ramp((.023-abs(abs(y-.25)-.23))*105)
+            value-=.52*groove
+            height-=1.5*groove
+        elif material=='Leather':
+            pebble=np.tanh(1.7*noise(78,98))
+            creases=ramp(1-abs(noise(5,22)+.19*noise(15,27))*4)*ramp(cloudy+.6)
+            value=.92+.065*cloudy+.07*pebble-.24*creases
+            height=.095*pebble+.03*grit-.23*creases
+        elif material=='Enamel':
+            flecks=ramp(noise(82)+.45*grit-1.86)
+            value=.97+.042*cloudy+.012*grit-.17*score-.14*flecks
+            height=.012*grit-.15*score-.11*flecks
+            rust=.09*ramp(-cloudy-.32)
+        else:
+            value=.92+.068*cloudy+.063*grain-.21*score
+            height=.053*grain-.19*score+.018*grit
+    elif family=='Breacher' and material=='Skin':
         vein=ramp(1-abs(noise(6,2)+.18*noise(10,4)+.04*noise(20))*6)
         hair=ramp((noise(128,18)-1.75)*1.6)
         value=.98+.052*cloudy+.024*grit-.024*vein-.12*hair

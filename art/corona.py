@@ -8,7 +8,7 @@ ART = Path(__file__).resolve().parent
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0
 sys.path.insert(0, str(ART))
-from painted_mesh import (save, box, rod, beam, loft, occlusion, ivory, iron,
+from painted_mesh import (save_rover as save, export_rover, box, rod, beam, loft, occlusion, ivory, iron,
                           dark, trim, gold, bronze, cyan, materials)
 
 materials[3].name = 'Corona plasma'
@@ -73,5 +73,4 @@ for area in bpy.context.screen.areas:
         view.region_3d.view_location = (.595,.68,.96)
         view.region_3d.view_rotation = Vector((-5,-3,-1)).to_track_quat('-Z','Y')
 bpy.ops.wm.save_as_mainfile(filepath=str(ART/'Corona.blend'),compress=True)
-bpy.ops.export_scene.gltf(filepath=str(ART.parent/'assets'/'Corona.glb'),
-                          export_format='GLB',export_vertex_color='ACTIVE')
+export_rover(ART.parent/'assets'/'Corona.glb')

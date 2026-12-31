@@ -43,12 +43,14 @@ for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Ai
       assert(node, 'Missing ' + part)
     }
     assert(node.translation[2] < -0.8 && doc.materials.some(m => m.name === 'Corona plasma'))
-    continue
   }
+  const pilotMeshes = new Set()
   if (name === 'Skipper') {
     const driver = doc.nodes.find(n => n.name === 'Driver')
     const chip = driver.children.map(i => doc.nodes[i]).find(n => n.name === 'VesperCPU')
     assert(driver.mesh !== undefined && chip?.mesh !== undefined, 'Vesper with attached processor')
+    pilotMeshes.add(doc.meshes[driver.mesh])
+    pilotMeshes.add(doc.meshes[chip.mesh])
     assert(doc.meshes[chip.mesh].primitives.some(p => doc.materials[p.material].name === 'Vesper signal'),
       'illuminated processor core')
     assert(doc.nodes.some(n => n.name === 'Saddle'), 'independent Skipper seat')
@@ -60,7 +62,6 @@ for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Ai
     }
     for (const mesh of doc.meshes)
       assert(mesh.primitives.every(p => 'COLOR_0' in p.attributes), 'Skipper missing baked paint')
-    continue
   }
   if (name === 'Grenades') assert.deepEqual(doc.nodes.map(node => node.name), ['Reliquary'])
   if (name === 'Breacher') {
@@ -73,8 +74,9 @@ for (const name of ['Kiln', 'Volt', 'Breacher', 'Grenades', 'Imp', 'Warden', 'Ai
     }
   }
   let mapped = 0
-  for (const { attributes, material } of doc.meshes.flatMap((mesh) => mesh.primitives)) {
+  for (const { attributes, material } of doc.meshes.filter(mesh => !pilotMeshes.has(mesh)).flatMap(mesh => mesh.primitives)) {
     const m = doc.materials[material]
+    if (name === 'Corona') assert('COLOR_0' in attributes, 'Corona missing baked paint')
     const enemy = name === 'Imp' || name === 'Warden'
     if (!enemy && (m.emissiveFactor?.some((v) => v > 0) || ['Enamel', 'Glaze'].includes(m.name))) continue
     for (const key of ['TEXCOORD_0', 'TANGENT', 'NORMAL'])

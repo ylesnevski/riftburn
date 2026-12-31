@@ -115,6 +115,8 @@ Run `blender -b --factory-startup --python-exit-code 1 -P art/skipper.py` with B
 
 Run `blender -b --factory-startup --python-exit-code 1 -P art/corona.py` in Blender 5.3 to rebuild `art/Corona.blend` and `assets/Corona.glb`. The gun uses Skipper coordinates. Keep CoronaClamp, CoronaYaw, CoronaBarrel and CoronaMuzzle in parent-to-child order so aiming and shot origin follow the model.
 
+Both scripts regenerate the 256 px Skipper enamel, alloy and brass color and normal maps in `art/textures`. Skipper also regenerates the rubber and leather maps. Back up painted maps first. Use Material Preview in Blender to see the textures over the Enamel vertex colors. The lower half of the rubber map follows each chevron tread and the upper half covers the sidewalls. Rebuild both GLBs after changing a shared finish.
+
 Run `blender -b --factory-startup --python-exit-code 1 -P art/vesper.py` to regenerate the standing model in `art/Vesper.blend` and `art/Vesper.glb`. Both poses share the same source. Rebuild Skipper after changing Vesper to update the seated model in the game. Keep VesperCPU parented to Driver and Saddle separate so the backrest can retract. Driver and VesperCPU are hidden in the parked Blender scene. Select them in the Outliner and unhide them to inspect the seated pose.
 
 The Blender build calls art/surfaces.py for the arena, pickups and pistol. Back up hand-painted changes before running it. Color maps use sRGB. Normal maps use tangent space, OpenGL +Y and Non-Color sampling.

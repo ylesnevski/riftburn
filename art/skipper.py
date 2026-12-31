@@ -1,5 +1,5 @@
 """Build Skipper in meters. Blender +Y is the nose, +Z is up."""
-from math import cos, sin, tau
+from math import atan2, cos, sin, tau
 from pathlib import Path
 import bpy
 import sys
@@ -15,7 +15,7 @@ bpy.context.preferences.filepaths.save_version = 0
 
 
 sys.path.insert(0, str(ART))
-from painted_mesh import (save, box, rod, beam, loft, occlusion, ivory, edge, iron, dark,
+from painted_mesh import (save_rover as save, export_rover, box, rod, beam, loft, occlusion, ivory, edge, iron, dark,
                           trim, gold, bronze, amber, hide, welt, russet, rubber, tread, dust)
 from vesper import build_vesper
 
@@ -196,14 +196,29 @@ for side in (-1,1):
               for r,end in [(.084,.132),(.206,.146)]], rubber)
     rod(iron,(side*.102,0,0),(side*.154,0,0),.115,.096)
     rod(dark,(side*.154,0,0),(side*.162,0,0),.081,.073)
-for i in range(18):
+blocks = 18
+
+
+def sweep(x):
+    return .152*(1-abs(x)/.189)
+
+
+for i in range(blocks):
     rows = []
     for x,r in [(-.189,.331),(-.147,.427),(0,radius),(.147,.427),(.189,.331)]:
-        a = i*tau/18 + .152*(1-abs(x)/.189)
+        a = i*tau/blocks + sweep(x)
         rows.append([(x,(r-dr)*cos(a+t),(r-dr)*sin(a+t)) for t,dr in
                      [(-.17,.065),(-.167,0),(.167,0),(.17,.065)]])
     loft(rows, dust if i%5==0 else tread)
-tire = save('Tire')
+
+# Follow the chevron so the dark grooves line up with the block edges.
+def tread_uv(co):
+    x,y,z = co
+    angle = (atan2(z,y)-sweep(x))*blocks/tau
+    return (.5+x/.39, .25+.48*(angle-round(angle)))
+
+
+tire = save('Tire', tread_uv)
 
 # Thin, chamfered mudguards follow just the top of each tire.
 for color,r,width in [(dark,.493,.199),(ivory,.525,.214)]:
@@ -262,5 +277,4 @@ for obj in body:
 bpy.context.view_layer.objects.active = body[0]
 bpy.ops.object.join()
 bpy.context.object.name = 'Chassis'
-bpy.ops.export_scene.gltf(filepath=str(ART.parent/'assets'/'Skipper.glb'),
-                          export_format='GLB',export_vertex_color='ACTIVE')
+export_rover(ART.parent/'assets'/'Skipper.glb')
